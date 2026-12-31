@@ -80,27 +80,37 @@ class PhoneLink:
         self.lock = threading.Lock()
 
     async def run(self, action: str = "status") -> dict:
-        if action not in ("status", "connect", "disconnect", "open"):
+        if action not in ("status", "connect", "disconnect", "open", "start"):
             raise ValueError("不支持的手机连接操作")
         return await asyncio.to_thread(self._run, action)
 
     def _run(self, action: str) -> dict:
         with self.lock:
-            program = codex_client.executable()
             apps = _apps()
             port = self.client.port
-            entry = _mcp(program, "get", _NAME, "--json") if program and apps else None
-            target = next((a for a in apps if entry and _matches(entry, a, port)), None)
-            app = target if target and _installed(target) else next((a for a in apps if _installed(a)), None)
-            conflict = entry is not None and target is None
-            if action == "open":
+            app = next((a for a in apps if _installed(a)), None)
+            # 手机页独立启动投屏，不要求用户有可用的 Codex 配置。
+            if action in ("start", "open"):
                 if not app:
-                    raise IPhoneError("未找到已安装的 iPhone Use")
+                    raise IPhoneError("请先将 iPhoneUse.app 放入「应用程序」，再启动投屏")
+                args = ["/usr/bin/open"]
+                if port != 7390:
+                    args.extend(["--env", f"IPHONE_USE_PORT={port}"])
+                if action == "start":
+                    args.extend(["-g", str(app), "--args", "--resident-quiet"])
+                else:
+                    args.append(str(app))
                 try:
-                    subprocess.run(["/usr/bin/open", str(app)], check=True, timeout=8,
-                                   stdin=subprocess.DEVNULL, capture_output=True)
+                    subprocess.run(args, check=True, timeout=8, stdin=subprocess.DEVNULL, capture_output=True)
                 except (OSError, subprocess.SubprocessError):
                     raise IPhoneError("无法打开 iPhone Use，请在「应用程序」中手动启动并完成授权") from None
+                return {"ok": True}
+            program = codex_client.executable()
+            entry = _mcp(program, "get", _NAME, "--json") if program and apps else None
+            target = next((a for a in apps if entry and _matches(entry, a, port)), None)
+            if target and _installed(target):
+                app = target
+            conflict = entry is not None and target is None
             if action in ("connect", "disconnect"):
                 if conflict:
                     raise IPhoneError("已有不同的 iphone-use 配置，已保留，请在 Codex 中管理")

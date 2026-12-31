@@ -21,7 +21,7 @@ struct PhoneCodexLink: View {
                         Text("iPhone Use")
                         Spacer()
                         if info["installed"].bool {
-                            Button("打开 iPhone Use") { Task { await request("open") } }
+                            Text("已安装").foregroundColor(.bossAccent)
                         } else if let url = URL(string: "https://github.com/YueChen-C/iPhone-use/releases") {
                             Link("下载 iPhone Use ↗", destination: url)
                         }

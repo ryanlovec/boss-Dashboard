@@ -84,3 +84,11 @@ def test_custom_port_is_passed_to_iphone_use(mcp):
     assert asyncio.run(link.run("connect"))["registered"]
     add = call(CODEX, "add", "iphone-use", "--env", "IPHONE_USE_PORT=7400", "--", COMMAND, "mcp")
     assert mcp.call_args_list == [GET, add, GET]
+
+
+def test_start_quiet_without_codex_or_opening_another_window(link, mcp, monkeypatch):
+    launch = Mock()
+    monkeypatch.setattr(phone_link.subprocess, "run", launch)
+    assert asyncio.run(link.run("start"))["ok"]
+    assert launch.call_args.args[0] == ["/usr/bin/open", "-g", str(APP), "--args", "--resident-quiet"]
+    mcp.assert_not_called()

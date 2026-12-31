@@ -130,20 +130,24 @@ export async function phones(ctx) {
   const head=heading('手机控制',action('reload','刷新设备','refresh'))
   view.innerHTML=head+empty('正在连接本机 iPhone 服务…','','phones')
   let data
-  try {data=await api.phones()}
-  catch(error) {
-    if(!signal.aborted) view.innerHTML=head+empty(error.message+'。请启动 iPhone-use 并检查 USB 连接。','','phones')
-    return
+  while(!signal.aborted) {
+    try {
+      data=await api.phones()
+      if(signal.aborted) return
+      if(data.devices.length) break
+      const usb=data.usb_count>0 ? 'USB 已发现 '+data.usb_count+' 台，正在等待画面。' : ''
+      view.innerHTML=head+empty(usb+data.message,'','phones')
+    } catch(error) {
+      if(signal.aborted) return
+      view.innerHTML=head+empty(error.message,'','phones')
+    }
+    await new Promise(done=>setTimeout(done,3000))
   }
   if(signal.aborted) return
-  if(!data.devices.length) {
-    view.innerHTML=head+empty('请通过 USB 连接 iPhone，并在 iPhone-use 中启用设备控制服务。','','phones')
-    return
-  }
   view.innerHTML=head+`<div class="phone-grid">
     <aside class="surface devices">${data.devices.map((d,i)=>`<button data-device="${i}">${icon('phones')}
       <div><b>${esc(d.name)}</b><small>${esc(d.id)}</small>
-      <small>${esc(state.anchors.filter(a=>a.phone_id===d.id).map(a=>a.name).join('、'))}</small></div><span class="status ${d.connected?'ready':''}">${d.connected?'在线':'离线'}</span>
+      <small>${esc(state.anchors.filter(a=>a.phone_id===d.id).map(a=>a.name).join('、'))}</small></div><span class="status ${d.connected?'ready':''}">${d.connected?'已采集':'等待画面'}</span>
     </button>`).join('')}</aside><section id="phone" class="surface pad"></section></div>`
   let active=-1,refresh
   signal.addEventListener('abort',()=>clearTimeout(refresh))
@@ -154,7 +158,31 @@ export async function phones(ctx) {
     $('.devices .selected')?.classList.remove('selected')
     $('[data-device="'+i+'"]').classList.add('selected')
     const node=$('#phone')
-    if(!d.connected) {node.innerHTML=empty('设备离线，请重新连接后刷新。','','phones');return}
+    if(!d.connected) {
+      node.innerHTML=empty(d.message,'','phones')
+      async function checkDevice() {
+        if(active!==i||signal.aborted) return
+        try {
+          const device=(await api.phones()).devices.find(row=>row.id===d.id)
+          if(active!==i||signal.aborted) return
+          if(device?.connected) {
+            data.devices[i]=device
+            const badge=$('[data-device="'+i+'"] .status')
+            badge.classList.add('ready')
+            badge.textContent='已采集'
+            select(i)
+            return
+          }
+          node.innerHTML=empty(device?.message||'等待原设备重新接入。','','phones')
+        } catch(error) {
+          if(active!==i||signal.aborted) return
+          node.innerHTML=empty(error.message,'','phones')
+        }
+        refresh=setTimeout(checkDevice,2500)
+      }
+      refresh=setTimeout(checkDevice,2500)
+      return
+    }
     node.innerHTML=`<div class="section"><h2>${esc(d.name)}</h2>${action('home-screen','主屏幕','home')}</div>
       <div class="handset"><img alt="iPhone 当前屏幕" draggable="false" src="${esc(api.screen(d.id))}"></div>
       <small id="device-status">在画面上点击或拖动即可操作设备。</small>
@@ -166,10 +194,16 @@ export async function phones(ctx) {
       if (!document.hidden) img.src=api.screen(d.id)
       else refresh=setTimeout(refreshScreen,1800)
     }
-    img.onload=()=>{clearTimeout(refresh);refresh=setTimeout(refreshScreen,1400)}
-    img.onerror=()=>{$('#device-status',node).textContent='获取屏幕失败，请检查连接后刷新设备。'}
+    function frameReady(ok) {
+      if(active!==i||signal.aborted||!img.isConnected) return
+      $('#device-status',node).textContent=ok ? (d.message||'在画面上点击或拖动即可操作设备。') : '等待画面恢复，正在重试…'
+      clearTimeout(refresh)
+      refresh=setTimeout(refreshScreen,ok?1400:2300)
+    }
+    img.onload=()=>frameReady(true)
+    img.onerror=()=>frameReady(false)
     async function send(command) {
-      if (sending) return false
+      if (sending||!img.naturalWidth) return false
       sending=true
       try {
         await api.control(d.id,command)
@@ -207,5 +241,6 @@ export async function phones(ctx) {
     const item=e.target.closest('[data-device]')
     if(item) select(Number(item.dataset.device))
   }
-  select(Math.max(0,data.devices.findIndex(d=>d.connected)))
+  if(data.devices.length===1) select(0)
+  else $('#phone').innerHTML=empty('请选择要查看的手机。','','phones')
 }

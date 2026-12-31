@@ -8,6 +8,18 @@ private struct PhoneDevice: Identifiable {
     var name: String { data["name"].string }
     var connected: Bool { data["connected"].bool }
 
+    var touch: Bool { data["touch_ready"].bool }
+    var message: String { data["message"].string }
+    var screenState: String {
+        switch data["screen_state"].string {
+        case "ready": return "已采集"
+        case "paused": return "画面暂停"
+        case "locked": return "请确认解锁"
+        case "error": return "采集异常"
+        default: return "等待画面"
+        }
+    }
+
     private var endpoint: String {
         get throws {
             let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_"))
@@ -16,11 +28,6 @@ private struct PhoneDevice: Identifiable {
             }
             return "/api/phones/" + segment
         }
-    }
-
-    static func list(_ client: DashboardClient) async throws -> [PhoneDevice] {
-        let response = try await client.get("/api/phones")
-        return response["devices"].array.map { PhoneDevice(data: $0) }
     }
 
     func screen(_ client: DashboardClient) async throws -> CGImage {
@@ -61,83 +68,165 @@ private struct PhoneDevice: Identifiable {
 struct PhoneWorkspace: View {
     let client: DashboardClient
     let anchors: [JSON]
-    @State private var devices: [PhoneDevice] = []
-    @State private var selected: String? = nil
-    @State private var refreshing = true
+    @State private var status = JSON()
+    @State private var selected: String?
     @State private var refresh = 0
-    @State private var failure = ""
+    @State private var hidden = false
     @State private var sending = false
     @State private var showingCodexLink = false
+    @State private var confirmRestart = false
+    @State private var starting = false
+    @State private var failure = ""
+    @State private var launchError = ""
+
+    private var devices: [PhoneDevice] { status["devices"].array.map { PhoneDevice(data: $0) } }
+    private var usb: Int? { status["usb_count"].isNull ? nil : status["usb_count"].int }
+    private var current: PhoneDevice? { devices.first { $0.id == selected } }
 
     var body: some View {
         VStack(spacing: 15) {
-            HStack {
-                Label("iPhone Use", systemImage: "cable.connector").font(.headline)
-                if !refreshing && failure.isEmpty {
-                    Text("\(devices.filter(\.connected).count) 台设备在线").foregroundColor(.bossMuted)
+            HStack(spacing: 12) {
+                Label("手机投屏", systemImage: "iphone").font(.headline)
+                if let usb {
+                    Text("USB 已发现 \(usb) 台").foregroundColor(.bossMuted).monospacedDigit()
                 }
                 Spacer()
                 Button { showingCodexLink = true } label: { Label("连接 Codex", systemImage: "link") }
-                Button { refresh += 1 } label: { Label("刷新设备", systemImage: "arrow.clockwise") }
-                    .disabled(refreshing || sending)
+                Button { launchError = ""; refresh += 1 } label: { Label("刷新", systemImage: "arrow.clockwise") }
+                Menu {
+                    Button("检查相机权限") { PhoneService.openCameraSettings() }
+                    Button("打开 iPhone Use 设备设置") { launch(show: true) }
+                    Divider()
+                    Button("重启投屏…") { confirmRestart = true }
+                } label: { Label("投屏设置", systemImage: "slider.horizontal.3") }
+                .fixedSize()
+            }.disabled(sending || starting)
+            if !launchError.isEmpty {
+                Label(launchError, systemImage: "exclamationmark.triangle")
+                    .foregroundColor(.red).textSelection(.enabled)
             }
-            if refreshing {
-                ProgressView("正在连接本机 iPhone Use…").frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if !failure.isEmpty {
-                empty("无法获取设备", failure + "。请启动本机 iPhone Use 并检查 USB 连接。")
-            } else if let current = devices.first(where: { $0.id == selected }) {
-                HStack(alignment: .top, spacing: 16) {
-                    ScrollView {
-                        LazyVStack(spacing: 4) {
-                            ForEach(devices) { device in
-                                deviceRow(device)
-                            }
-                        }.padding(6)
-                    }
-                    .frame(width: 235)
-                    .bossCard(padding: 0)
-                    if current.connected {
-                        // 切换目标时释放上一台设备的画面、手势和输入草稿。
-                        PhonePanel(client: client, device: current, sending: $sending).id(current.id)
-                    } else {
-                        empty("设备离线", "请重新连接 \(current.name) 后刷新设备。")
-                    }
-                }
-            } else {
-                empty("尚未连接 iPhone", "请通过 USB 连接 iPhone，在 iPhone Use 中启用设备控制服务后刷新。")
-            }
+            content
         }
         .padding(22)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .sheet(isPresented: $showingCodexLink) {
             PhoneCodexLink(client: client)
         }
-        .task(id: refresh) {
-            refreshing = true
-            defer { if !Task.isCancelled { refreshing = false } }
-            do {
-                let list = try await PhoneDevice.list(client)
-                try Task.checkCancellation()
-                devices = list
-                if !list.contains(where: { $0.id == selected }) {
-                    selected = (list.first(where: { $0.connected }) ?? list.first)?.id
+        .alert("重启 iPhone Use 投屏？", isPresented: $confirmRestart) {
+            Button("取消", role: .cancel) {}
+            Button("重启投屏") { launch(restart: true) }
+        } message: {
+            Text("所有手机画面与正在使用的手机工具将暂时中断。请先结束正在进行的手机操作。重启后画面会回到看台内。")
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didHideNotification)) { _ in hidden = true }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didUnhideNotification)) { _ in hidden = false }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didMiniaturizeNotification)) { _ in hidden = true }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didDeminiaturizeNotification)) { _ in hidden = false }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didChangeOcclusionStateNotification)) { event in
+            if let window = event.object as? NSWindow, window.title == "老板看台" {
+                hidden = !window.occlusionState.contains(.visible)
+            }
+        }
+        .task(id: hidden || starting ? -1 : refresh) {
+            guard !hidden, !starting else { return }
+            await monitor()
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if starting || (status.isNull && failure.isEmpty) {
+            ProgressView(starting ? "正在启动投屏…" : "正在检查本机投屏服务…")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if !failure.isEmpty {
+            empty("连接本机投屏服务", failure, offline: true)
+        } else if devices.isEmpty {
+            empty((usb ?? 0) > 0 ? "已识别 USB，等待手机画面" : "等待 iPhone 接入", status["message"].string)
+        } else {
+            HStack(alignment: .top, spacing: 16) {
+                ScrollView {
+                    LazyVStack(spacing: 4) {
+                        ForEach(devices) { device in deviceRow(device) }
+                    }.padding(6)
                 }
-                failure = ""
-            } catch {
-                if !Task.isCancelled { failure = error.localizedDescription }
+                .frame(width: 225)
+                .bossCard(padding: 0)
+                if let current {
+                    if current.connected {
+                        PhonePanel(client: client, device: current, hidden: hidden, sending: $sending)
+                            .id(current.id)
+                    } else {
+                        empty(current.screenState, current.message)
+                    }
+                } else {
+                    empty("请选择手机", selected == nil ? "有多台设备，请从左侧选择要查看的手机。" : "原手机已断开，等待它重新接入，或从左侧选择其他设备。", canRestart: false)
+                }
             }
         }
     }
 
-    private func empty(_ title: String, _ detail: String) -> some View {
-        VStack(spacing: 10) {
-            Image(systemName: "iphone").font(.system(size: 38)).foregroundColor(.bossAccent)
-            Text(title).font(.headline)
+    private func empty(_ title: String, _ detail: String, offline: Bool = false, canRestart: Bool = true) -> some View {
+        VStack(spacing: 14) {
+            Image(systemName: "iphone.radiowaves.left.and.right").font(.system(size: 34)).foregroundColor(.bossAccent)
+            Text(title).font(.title3.weight(.semibold))
             Text(detail).foregroundColor(.bossMuted).multilineTextAlignment(.center)
-                .textSelection(.enabled).frame(maxWidth: 380)
+                .frame(maxWidth: 445).textSelection(.enabled).lineLimit(5)
+            if offline {
+                Button("启动投屏") { launch() }.buttonStyle(.borderedProminent)
+                if let url = URL(string: "https://github.com/YueChen-C/iPhone-use/releases") {
+                    Link("下载 iPhone Use ↗", destination: url)
+                }
+            } else if canRestart {
+                HStack {
+                    Button("检查相机权限") { PhoneService.openCameraSettings() }
+                    Button("重启投屏…") { confirmRestart = true }.disabled(sending)
+                }
+                Label("自动检测中，画面恢复后会在这里显示", systemImage: "arrow.triangle.2.circlepath")
+                    .font(.callout).foregroundColor(.bossMuted)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .bossCard()
+    }
+
+    @MainActor
+    private func launch(restart: Bool = false, show: Bool = false) {
+        guard !starting && !sending else { return }
+        starting = true
+        launchError = ""
+        Task {
+            defer { refresh += 1; starting = false }
+            do {
+                if restart { try await PhoneService.prepareRestart() }
+                try await client.post("/api/iphone-link", ["action": show ? "open" : "start"])
+                if !show {
+                    status = JSON()
+                    failure = ""
+                    try await Task.sleep(nanoseconds: 1_000_000_000)
+                }
+            } catch {
+                launchError = error.localizedDescription
+            }
+        }
+    }
+
+    @MainActor
+    private func monitor() async {
+        while !Task.isCancelled {
+            do {
+                let result = try await client.get("/api/phones")
+                try Task.checkCancellation()
+                status = result
+                if selected == nil && devices.count == 1 { selected = devices.first?.id }
+                failure = ""
+            } catch {
+                guard !Task.isCancelled else { return }
+                status = JSON()
+                failure = error.localizedDescription
+            }
+            let delay: UInt64 = current?.connected == true ? 4 : 2
+            try? await Task.sleep(nanoseconds: delay * 1_000_000_000)
+        }
     }
 
     private func deviceRow(_ device: PhoneDevice) -> some View {
@@ -150,7 +239,7 @@ struct PhoneWorkspace: View {
                     Text(device.name).fontWeight(.semibold).lineLimit(1).help(device.name)
                     Spacer(minLength: 3)
                     Circle().fill(device.connected ? Color.bossAccent : .bossMuted).frame(width: 6, height: 6)
-                    Text(device.connected ? "在线" : "离线").font(.caption)
+                    Text(device.screenState).font(.caption)
                         .foregroundColor(device.connected ? .bossAccent : .bossMuted)
                 }
                 Text(device.id).font(.system(size: 11, design: .monospaced)).foregroundColor(.bossMuted)
@@ -172,6 +261,7 @@ struct PhoneWorkspace: View {
 private struct PhonePanel: View {
     let client: DashboardClient
     let device: PhoneDevice
+    let hidden: Bool
     @Binding var sending: Bool
     @State private var image: CGImage? = nil
     @State private var refresh = 0
@@ -179,7 +269,6 @@ private struct PhonePanel: View {
     @State private var commandError = ""
     @State private var draft = ""
     @State private var didType = false
-    @State private var hidden = false
     @GestureState private var dragStart: Date? = nil
 
     var body: some View {
@@ -187,14 +276,19 @@ private struct PhonePanel: View {
             HStack {
                 Text(device.name).font(.headline).lineLimit(1)
                 Spacer()
+                Label(image == nil ? "等待画面" : "投屏中", systemImage: "rectangle.on.rectangle")
+                    .foregroundColor(image == nil ? .bossMuted : .bossAccent)
+                Text(device.data["backend"].string + (device.touch ? "触控就绪" : "触控未就绪"))
+                    .foregroundColor(device.touch ? .bossAccent : .bossMuted)
                 Button { send(["action": "home"]) } label: { Label("主屏幕", systemImage: "house") }
-                    .disabled(sending)
+                    .disabled(sending || image == nil || !device.data["home_ready"].bool)
             }
             ZStack {
                 RoundedRectangle(cornerRadius: 12).fill(Color.bossCanvas)
                 if !screenError.isEmpty {
                     VStack(spacing: 12) {
                         Text(screenError).multilineTextAlignment(.center).foregroundColor(.bossMuted)
+                        Text("正在重试，若独立窗口已有画面，请核对所选设备。").font(.callout)
                         Button("重新获取画面") { refresh += 1 }
                     }.padding()
                 } else if let image {
@@ -205,6 +299,8 @@ private struct PhonePanel: View {
             }
             if !commandError.isEmpty {
                 Label(commandError, systemImage: "exclamationmark.triangle").foregroundColor(.red)
+            } else if !device.message.isEmpty {
+                Text(device.message).foregroundColor(.bossMuted)
             } else {
                 Text(sending ? "正在等待设备确认…" : (didType ? "文字已发送到设备" : "点击画面轻触手机，按住并拖动可滑动。"))
                     .foregroundColor(.bossMuted)
@@ -218,27 +314,25 @@ private struct PhonePanel: View {
                     .buttonStyle(.borderedProminent).tint(.bossAccent)
                     .disabled(sending || draft.isEmpty)
             }
+            .disabled(image == nil || !device.data["keyboard_ready"].bool)
             .controlSize(.large)
         }
         .bossCard()
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didHideNotification)) { _ in hidden = true }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didUnhideNotification)) { _ in hidden = false }
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didMiniaturizeNotification)) { _ in hidden = true }
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didDeminiaturizeNotification)) { _ in hidden = false }
         .task(id: hidden ? -1 : refresh) {
-            guard !hidden else { return }
+            guard !hidden else { image = nil; return }
             screenError = ""
             while !Task.isCancelled {
                 do {
                     let frame = try await device.screen(client)
                     try Task.checkCancellation()
+                    screenError = ""
                     if dragStart == nil { image = frame }
                     try await Task.sleep(nanoseconds: 1_400_000_000)
                 } catch {
                     guard !Task.isCancelled else { return }
                     image = nil
                     screenError = error.localizedDescription
-                    return
+                    try? await Task.sleep(nanoseconds: 2_000_000_000)
                 }
             }
         }
@@ -262,7 +356,7 @@ private struct PhonePanel: View {
                         guard size.width > 0, size.height > 0 else { return }
                         send(device.gesture(value, started: dragStart ?? value.time, size: size, image: frame))
                     })
-                .allowsHitTesting(!sending)
+                .allowsHitTesting(!sending && device.touch)
                 .accessibilityLabel("iPhone 当前屏幕")
                 .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
         }
@@ -274,7 +368,7 @@ private struct PhonePanel: View {
     }
 
     private func send(_ command: [String: Any]) {
-        guard !sending else { return }
+        guard !sending, image != nil else { return }
         sending = true
         commandError = ""
         didType = false

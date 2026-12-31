@@ -128,7 +128,7 @@ class Routes:
         if action == "team":
             return web.json_response(await self.board.team(int(request.query.get("days", 7))))
         if action == "phones":
-            return web.json_response({"devices": await self.phones.devices()})
+            return web.json_response(await self.phones.overview())
         body = await form_data(request)
         if action == "update":
             return web.json_response(self.board.service.updates.request(body.get("action")))
@@ -245,7 +245,7 @@ class Routes:
         action = "status"
         if request.method == "POST":
             body = await form_data(request)
-            if set(body) != {"action"} or body["action"] not in ("connect", "disconnect", "open"):
+            if set(body) != {"action"} or body["action"] not in ("connect", "disconnect", "open", "start"):
                 raise ValueError("不支持的手机连接操作")
             action = body["action"]
         return web.json_response(await self.link.run(action))
