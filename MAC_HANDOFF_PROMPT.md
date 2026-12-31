@@ -6,8 +6,8 @@
 请帮我在这台 Apple Silicon Mac 安装并打开「老板看台」。开发与修复由开发端完成，我只需要使用应用。
 
 仓库 https://github.com/ryanlovec/boss-Dashboard
-如果已经收到开发端提供的 0.5 或更新版「老板看台.dmg」，请使用该文件。否则请查看以下 0.5 构建记录，只有任务通过后才下载 BossDashboard-AppleSilicon，解压后使用里面的 DMG。
-https://github.com/ryanlovec/boss-Dashboard/actions/runs/52973823309
+如果已经收到开发端提供的 0.5 或更新版「老板看台.dmg」，请使用该文件。否则请从以下已验证的 0.5 构建下载 BossDashboard-AppleSilicon，解压后使用里面的 DMG。
+https://github.com/ryanlovec/boss-Dashboard/actions/runs/52973823309/artifacts/18334871276
 
 将应用放入「应用程序」。尚无可下载的 0.5 构建或构建产物过期时，可按仓库 MAC.md 查找 0.5 或更新版的成功构建，或用最新 main 从源码启动，不覆盖本机已有改动或档案。
 

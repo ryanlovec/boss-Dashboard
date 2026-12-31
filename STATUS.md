@@ -2,7 +2,9 @@
 
 0.5 在 Mac 原生端和浏览器端接入 [老板看台复盘 Skill](.agents/skills/boss-live-review/SKILL.md)。本地汇总经营数据、商品明细和滚动两周投流支付 ROI。Codex 根据原话、关键帧与分时指标解读高光及改进片段。支持通用六维、电商六维和自定义标准，六项都有证据才计算总分。默认关闭 DeepSeek，未新增必需的付费服务。
 
-[Apple Silicon 0.5 构建与下载](https://github.com/ryanlovec/boss-Dashboard/actions/runs/52973823309)。通过全部检查后才有可下载的 DMG。也可按 [MAC.md](MAC.md) 从主分支源码启动。
+[Apple Silicon 构建记录](https://github.com/ryanlovec/boss-Dashboard/actions/runs/52973823309) 已通过。GitHub 的 macOS 26.7.3 arm64 运行器使用 Swift 6.3.3 编译应用，完成临时签名校验、DMG 校验、依赖安装和 45 项自动化测试。用空白数据目录验证安装确认、应用内首次安装、原生 AppKit 进程拉起本地服务，并检查了电商六维预设和依赖状态。
+
+[下载 0.5 安装包](https://github.com/ryanlovec/boss-Dashboard/actions/runs/52973823309/artifacts/18334871276)，GitHub 保留至 2027 年 1 月 14 日。安装说明见 [MAC.md](MAC.md)。
 
 ## 0.5 开发端验证
 
