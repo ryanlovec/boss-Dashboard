@@ -1,4 +1,13 @@
-# 0.7.1 交付状态
+# 0.8.0 交付状态
+
+[下载 Apple Silicon 安装包](https://github.com/ryanlovec/boss-Dashboard/releases/latest/download/BossDashboard-AppleSilicon.dmg) · [构建 13.1](https://github.com/ryanlovec/boss-Dashboard/releases/tag/desktop-13.1) · [首次启动与自动更新](MAC.md) · [逐句复盘](README.md#逐句话术与动作复盘)
+
+- [Apple Silicon 构建与发布](https://github.com/ryanlovec/boss-Dashboard/actions/runs/53003089826)使用 Swift 6.3.3，207 项测试通过。仅保留系统搜索路径时，实测安装原生 Python 3.12.13、Node.js 22.22.3、npm、FFmpeg 和 ffprobe，成功编码和读取 H.264，并验证再次检查可复用工具。
+- 从更新包解出应用，验证首次启动自动安装看台依赖、Pi SDK 和 Codex CLI，使用空账号确认待登录状态。验证独立更新环境、原生窗口启动、版本回执和正常退出。公开 DMG 与构建产物逐字节一致。更新客户端已发现 0.8.0 构建 13.1，成功下载、验签和解包。
+- Windows 端 206 项通过，1 项 Apple Vision 测试仅在 Mac 上运行。浏览器验收覆盖导入、逐句搜索、录像回看、三种对照窗口、五个标签和导出。模拟任务状态验证扫描、波形、等待停转和减少动态效果。
+- 用三分钟合成录像实际抽帧，以模拟动作和模型回复验证经营指标、话术榜单、下场训练及报告回写。重复分析相同字幕时，第二次预筛请求为零。未实测真实主播姿态准确率、个人 Mac 首次授权、MLX 模型、真实商家登录、实播、付费 DeepSeek 或真实账号的 Codex 复盘。服务端 KV 命中率以实际返回为准。
+
+## 0.7.1 交付状态
 
 [下载 Apple Silicon 安装包](https://github.com/ryanlovec/boss-Dashboard/releases/latest/download/BossDashboard-AppleSilicon.dmg) · [构建 10.1](https://github.com/ryanlovec/boss-Dashboard/releases/tag/desktop-10.1) · [投屏排查](INTEGRATIONS.md#已发现-usb-但没有画面)
 
