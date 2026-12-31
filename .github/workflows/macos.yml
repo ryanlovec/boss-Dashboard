@@ -20,7 +20,8 @@ concurrency:
 
 jobs:
   mac:
-    runs-on: macos-26
+    # 两个池均为 Apple Silicon。重试时换一个池，避免重复等待同一队列。
+    runs-on: ${{ github.run_attempt == '1' && 'macos-15' || 'macos-26' }}
     timeout-minutes: 20
     outputs:
       version: ${{ steps.version.outputs.version }}
