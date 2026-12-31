@@ -127,7 +127,7 @@ struct AnchorEditor: View {
                     .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(!draft.valid)
             }
         }
-        .padding(22).frame(width: 468).background(Color.bossCanvas).tint(.bossAccent)
+        .padding(22).frame(width: 468).background(Color.bossCanvas).tint(.bossControl)
         .disabled(busy).interactiveDismissDisabled(busy)
     }
 
@@ -219,7 +219,7 @@ struct RecordingImport: View {
                     .disabled(file == nil || (anchorID == 0 && !draft.valid))
             }
         }
-        .padding(22).frame(width: 468).background(Color.bossCanvas).tint(.bossAccent)
+        .padding(22).frame(width: 468).background(Color.bossCanvas).tint(.bossControl)
         .disabled(busy).interactiveDismissDisabled(busy)
     }
 

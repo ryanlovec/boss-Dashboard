@@ -7,8 +7,6 @@ struct CoachRankings: View {
     var body: some View {
         let lists = archive.data["rankings"].array
         VStack(alignment: .leading, spacing: 12) {
-            Text("按各项指标的前后变化排序，同一对照时段只列一次。点原话查看同期动作、声音和其他指标。")
-                .font(.callout).foregroundColor(.bossMuted)
             if lists.isEmpty { Text("暂无可对照的分时数据。").foregroundColor(.bossMuted) }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 12, alignment: .top)], spacing: 12) {
                 ForEach(lists.indices, id: \.self) { index in
@@ -22,7 +20,8 @@ struct CoachRankings: View {
         let items = group["items"].array
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(group["name"].string + "榜").font(.headline)
+                Label(group["name"].string + "榜", systemImage: "chart.bar.fill").font(.headline)
+                    .help("按指标前后变化排序，同一时段只列一次")
                 Spacer()
                 Text(group["metric"].string).font(.callout).foregroundColor(.bossMuted)
             }
@@ -37,12 +36,13 @@ struct CoachRankings: View {
                     Button { showLine(line.id) } label: {
                         VStack(alignment: .leading, spacing: 5) {
                             HStack {
-                                Text("\(i + 1)").bold()
-                                Text(line.stamp).font(.caption).foregroundColor(.bossMuted)
+                                Text("\(i + 1)").font(.headline)
+                                    .foregroundColor(i == 0 ? .bossWarning : .bossInk)
+                                Text(line.stamp).foregroundColor(.bossMuted)
                                 Spacer()
                                 Text(item["delta"].coachValue(item["unit"].string, change: true))
                                     .foregroundColor(.bossAccent).fontWeight(.semibold)
-                                Image(systemName: "chevron.right").font(.caption).foregroundColor(.bossMuted)
+                                Image(systemName: "chevron.right").foregroundColor(.bossMuted)
                             }.monospacedDigit()
                             Text(line.quote).lineLimit(2).multilineTextAlignment(.leading)
                         }.contentShape(Rectangle())
@@ -64,9 +64,8 @@ struct CoachGrowth: View {
         LazyVStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 12) {
                 Label("成长趋势", systemImage: "chart.xyaxis.line").font(.headline)
-                Text("按场次从早到晚排列，仅比较维度名称和标准一致的有效评分。变化值为最近一次与最早一次的分差。")
-                    .font(.callout).foregroundColor(.bossMuted)
-                if axes.isEmpty { Text("本场尚无可比较的维度，请先完成六维复盘。").foregroundColor(.bossMuted) }
+                    .help("仅比较同名、同标准的有效评分。按时间升序排列，分差为最近一次减最早一次。")
+                if axes.isEmpty { Text("请先完成六维复盘").foregroundColor(.bossMuted) }
                 ForEach(axes.indices, id: \.self) { i in
                     Divider()
                     trend(axes[i])
@@ -75,7 +74,7 @@ struct CoachGrowth: View {
             VStack(alignment: .leading, spacing: 10) {
                 Label("反复出现的问题", systemImage: "arrow.triangle.2.circlepath").font(.headline)
                 if recurring.isEmpty {
-                    Text("目前没有在多场复盘中反复处于相对低分的维度。").foregroundColor(.bossMuted)
+                    Text("暂无反复低分项").foregroundColor(.bossMuted)
                 }
                 ForEach(recurring.indices, id: \.self) { i in
                     let issue = recurring[i]
@@ -88,7 +87,7 @@ struct CoachGrowth: View {
             VStack(alignment: .leading, spacing: 12) {
                 Label("团队榜样 · 同口径对照", systemImage: "person.2").font(.headline)
                 if examples.isEmpty {
-                    Text("暂无同团队、同标准且有原话可回看的更高分案例。").foregroundColor(.bossMuted)
+                    Text("暂无同标准、可回看的高分案例").foregroundColor(.bossMuted)
                 }
                 ForEach(examples.indices, id: \.self) { i in
                     Divider()
@@ -104,10 +103,11 @@ struct CoachGrowth: View {
             Text(axis["name"].string).fontWeight(.semibold).frame(width: 110, alignment: .leading)
             if let first = points.first, let last = points.last {
                 Text(first["score"].coachValue(" 分")).foregroundColor(.bossMuted)
-                CoachTrend(points: points).frame(height: 36)
+                CoachTrend(points: points).frame(height: 46)
                 Text(last["score"].coachValue(" 分")).fontWeight(.semibold)
                 Text(axis["delta"].coachValue(" 分", change: true))
-                    .foregroundColor(.bossAccent).frame(width: 80, alignment: .trailing)
+                    .foregroundColor((axis["delta"].reviewNumber ?? 0) < 0 ? .bossWarning : .bossAccent)
+                    .frame(width: 80, alignment: .trailing)
                 Menu("查看 \(points.count) 场") {
                     ForEach(points.indices, id: \.self) { i in
                         let point = points[i]
@@ -174,7 +174,7 @@ struct CoachTraining: View {
     var body: some View {
         LazyVStack(alignment: .leading, spacing: 12) {
             if items.isEmpty {
-                Text("暂无训练建议。导入带时间戳的文字稿或完成本场复盘后再查看。").foregroundColor(.bossMuted)
+                Text("暂无训练建议").foregroundColor(.bossMuted)
             }
             ForEach(items.indices, id: \.self) { i in
                 let item = items[i]
@@ -186,14 +186,17 @@ struct CoachTraining: View {
                             Button("回看 \(ReviewFormat.clock(time))") { seek(time) }.buttonStyle(.link)
                         }
                     }
-                    if !item["reason"].string.isEmpty {
-                        Text(item["reason"].string).foregroundColor(.bossMuted).textSelection(.enabled)
-                    }
-                    Divider()
-                    instruction("原话", item["quote"])
                     instruction("改写", item["rewrite"])
                     instruction("怎么练", item["exercise"])
                     instruction("下场核对", item["goal"])
+                    if !item["reason"].string.isEmpty || !item["quote"].string.isEmpty {
+                        DisclosureGroup("原话与原因") {
+                            VStack(alignment: .leading, spacing: 8) {
+                                instruction("原话", item["quote"])
+                                instruction("原因", item["reason"])
+                            }.frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
                 }.bossCard()
             }
         }
@@ -202,7 +205,7 @@ struct CoachTraining: View {
     @ViewBuilder private func instruction(_ label: String, _ text: JSON) -> some View {
         if !text.string.isEmpty {
             HStack(alignment: .firstTextBaseline) {
-                Text(label).font(.callout.bold()).foregroundColor(.bossAccent).frame(width: 65, alignment: .leading)
+                Text(label).font(.headline).foregroundColor(.bossAccent).frame(width: 65, alignment: .leading)
                 Text(text.string).lineSpacing(3).textSelection(.enabled)
             }
         }
@@ -216,8 +219,7 @@ struct CoachUsage: View {
         VStack(alignment: .leading, spacing: 14) {
             Label("DeepSeek 文字预筛", systemImage: "text.magnifyingglass").font(.headline)
             if cache["engine"].string.isEmpty {
-                Text("本场没有预筛用量记录。可在「系统设置」查看文字预筛开关和密钥状态。")
-                    .foregroundColor(.bossMuted)
+                Text("本场无预筛记录").foregroundColor(.bossMuted).help("在系统设置中查看预筛开关和密钥状态")
             } else {
                 HStack {
                     CoachStat(name: "本场处理方式", value: cache["engine"].string)
@@ -236,8 +238,8 @@ struct CoachUsage: View {
                     ProgressView(value: rate, total: 100).progressViewStyle(.linear).tint(.bossAccent)
                         .accessibilityLabel("服务端输入缓存命中率")
                 }
-                Text("优先使用 Pi SDK。本地复用的批次无需再次请求。服务端命中按实际返回的输入用量统计，缺失时显示「—」。费用以 DeepSeek 账单为准。")
-                    .font(.callout).foregroundColor(.bossMuted)
+                Label("费用以 DeepSeek 账单为准", systemImage: "info.circle").foregroundColor(.bossMuted)
+                    .help("优先使用 Pi SDK。本地复用无需请求，服务端命中按返回的输入用量统计，缺失显示「—」。")
             }
         }.frame(maxWidth: .infinity, alignment: .leading).bossCard()
     }

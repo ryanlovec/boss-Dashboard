@@ -1,5 +1,23 @@
 import SwiftUI
 
+struct ReviewLineFocus: ViewModifier {
+    let active: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, 12).padding(.vertical, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.bossAccent.opacity(active ? 0.11 : 0), in: RoundedRectangle(cornerRadius: 8))
+            .overlay(alignment: .leading) {
+                Capsule().fill(Color.bossAccent).frame(width: 3).padding(.vertical, 6)
+                    .scaleEffect(y: active ? 1 : 0)
+            }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.19), value: active)
+            .contentShape(Rectangle())
+    }
+}
+
 struct ReviewTranscript: View {
     @ObservedObject var clock: ReviewPlayback
     let segments: [JSON]
@@ -20,18 +38,16 @@ struct ReviewTranscript: View {
                         Button { clock.seek(segment["start"].double) } label: {
                             HStack(alignment: .firstTextBaseline, spacing: 9) {
                                 Text(ReviewFormat.clock(segment["start"].double))
-                                    .font(.system(.caption, design: .monospaced))
+                                    .font(.system(.body, design: .monospaced))
                                     .foregroundColor(active == index ? .bossAccent : .bossMuted)
                                     .fixedSize()
                                 Text(segment["text"].string)
+                                    .fontWeight(active == index ? .semibold : .regular)
+                                    .foregroundColor(active == index ? .bossInk : .bossMuted)
                                     .lineSpacing(3).multilineTextAlignment(.leading)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(9)
-                            .background(active == index ? Color.bossAccent.opacity(0.10) : .clear,
-                                        in: RoundedRectangle(cornerRadius: 7))
-                            .contentShape(Rectangle())
+                            .modifier(ReviewLineFocus(active: active == index))
                         }
                         .buttonStyle(.plain)
                         .accessibilityAddTraits(active == index ? .isSelected : [])
@@ -39,7 +55,7 @@ struct ReviewTranscript: View {
                     }
                 }
             }
-            .frame(height: 305)
+            .frame(height: 355)
             .onHover { hovering = $0 }
             .onAppear { if !searching { proxy.scrollTo(active, anchor: .center) } }
             .onChange(of: active) { index in
@@ -97,19 +113,18 @@ struct ReviewComparison: View {
             let rows = pairs(index: index)
             let audio = audioSummary(segment["audio"])
             Text("“\(segment["text"].string)”")
-                .lineSpacing(4).textSelection(.enabled)
+                .font(.title3.weight(.medium)).lineSpacing(4).textSelection(.enabled)
             if !audio.isEmpty {
-                Text(audio).font(.caption).foregroundColor(.bossMuted).monospacedDigit()
+                Label(audio, systemImage: "waveform").foregroundColor(.bossMuted).monospacedDigit()
             }
             if rows.isEmpty {
-                Text("这个时段缺少前后配对数据，请切换时间窗口或导入经营数据。")
-                    .font(.callout).foregroundColor(.bossMuted)
+                Text("缺少配对数据，试试其他时间窗口").foregroundColor(.bossMuted)
             } else {
                 Grid(alignment: .trailing, horizontalSpacing: 10, verticalSpacing: 9) {
                     GridRow {
                         Text("指标").gridColumnAlignment(.leading)
                         Text("说话前")
-                        Text("说话后")
+                        Text("说话后").foregroundColor(.bossAccent)
                         Text("变化")
                     }.foregroundColor(.bossMuted)
                     ForEach(rows) { row in
@@ -117,19 +132,19 @@ struct ReviewComparison: View {
                             Text(row.metric.label)
                             Button(row.metric.display(row.before)) {
                                 clock.seek(segment["start"].double - Double(span))
-                            }.help("回到前一时段起点")
+                            }.foregroundColor(.bossMuted).help("回到前一时段起点")
                             Button(row.metric.display(row.after)) {
                                 clock.seek(segment["end"].double)
-                            }.help("回到后一时段起点")
+                            }.foregroundColor(.bossAccent).help("回到后一时段起点")
                             Text(row.metric.display(row.after - row.before, change: true))
                                 .fontWeight(.medium)
                         }
                     }
                 }
-                .font(.callout).monospacedDigit().buttonStyle(.link)
+                .monospacedDigit().buttonStyle(.plain)
                 .lineLimit(1).minimumScaleFactor(0.72)
-                Text("点击前后数值回看对应时段。前后各 \(span) 秒，窗口可能与相邻话术重叠，同期变化仅表示关联。")
-                    .font(.caption).foregroundColor(.bossMuted)
+                Label("时段可能重叠，同期变化仅表示关联", systemImage: "info.circle")
+                    .foregroundColor(.bossMuted)
             }
         }
     }

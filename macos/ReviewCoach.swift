@@ -118,7 +118,7 @@ struct ReviewCoach: View {
                 }
             } else if !model.error.isEmpty {
                 VStack(spacing: 12) {
-                    Label(model.error, systemImage: "exclamationmark.triangle").foregroundColor(.orange)
+                    Label(model.error, systemImage: "exclamationmark.triangle").foregroundColor(.bossWarning)
                     Button("重新读取") { retry += 1 }
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -145,7 +145,7 @@ struct ReviewCoach: View {
                         Button { model.query = "" } label: { Image(systemName: "xmark.circle.fill") }
                             .buttonStyle(.plain).accessibilityLabel("清空搜索")
                     }
-                    Text("\(matches.count) 句").font(.caption).foregroundColor(.bossMuted).fixedSize()
+                    Text("\(matches.count) 句").foregroundColor(.bossMuted).fixedSize()
                 }
                 ScrollViewReader { proxy in
                     ScrollView {
@@ -168,7 +168,7 @@ struct ReviewCoach: View {
                     if let active {
                         CoachComparison(line: active, span: model.span, seek: seek)
                     } else {
-                        Text(archive.lines.isEmpty ? "暂无原话。请从上方导入带时间戳的文字稿，或等待转写完成。" : "没有匹配的原话，请换个关键词。")
+                        Text(archive.lines.isEmpty ? "请导入带时间戳的文字稿，或等待转写完成" : "未找到原话")
                             .foregroundColor(.bossMuted).frame(maxWidth: .infinity, alignment: .leading).bossCard()
                     }
                     CoachMotion(motion: archive.data["motion"])
@@ -183,17 +183,14 @@ struct ReviewCoach: View {
         Button { model.selection = line.id } label: {
             VStack(alignment: .leading, spacing: 5) {
                 HStack {
-                    Text(line.stamp).monospacedDigit()
+                    Text(line.stamp).monospacedDigit().fixedSize()
+                    Spacer(minLength: 0)
                     Text(line.label).lineLimit(1)
-                    Spacer()
-                    Text("#\(line.id)")
-                }.font(.caption.weight(.medium)).foregroundColor(active ? .bossAccent : .bossMuted)
-                Text(line.quote).lineLimit(2).multilineTextAlignment(.leading)
+                }.font(.body.weight(.medium)).foregroundColor(active ? .bossAccent : .bossMuted)
+                Text(line.quote).lineLimit(2).multilineTextAlignment(.leading).fontWeight(active ? .semibold : .regular)
             }
-            .padding(9).frame(maxWidth: .infinity, alignment: .leading)
-            .background(active ? Color.bossAccent.opacity(0.10) : .clear, in: RoundedRectangle(cornerRadius: 7))
-            .contentShape(Rectangle())
+            .modifier(ReviewLineFocus(active: active))
         }
-        .buttonStyle(.plain).accessibilityAddTraits(active ? .isSelected : []).id(line.id)
+        .buttonStyle(.plain).help("第 \(line.id) 句").accessibilityAddTraits(active ? .isSelected : []).id(line.id)
     }
 }

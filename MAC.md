@@ -1,6 +1,6 @@
 # 在 Apple Silicon Mac 上启动老板看台
 
-默认打开 SwiftUI + AppKit 原生浅色窗口，使用 AVKit 播放录像。要求 Apple Silicon 和 macOS 13 以上（含 13）。从源码运行前需安装 Apple 命令行工具。若没有，请先运行 `xcode-select --install` 并等待安装完成。
+默认打开 SwiftUI + AppKit 原生深色窗口，使用 AVKit 播放录像。要求 Apple Silicon 和 macOS 13 以上（含 13）。从源码运行前需安装 Apple 命令行工具。若没有，请先运行 `xcode-select --install` 并等待安装完成。
 
 下播自动复盘使用**这台 Mac 当前用户的 Codex CLI 和 ChatGPT 登录**。已有登录可直接复用，换机无需拷贝凭据。录制、转写和本地统计可以独立运行。各模块的开发端验证和未测范围见 [交付状态](STATUS.md)。
 

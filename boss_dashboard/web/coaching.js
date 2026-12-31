@@ -25,7 +25,7 @@ function evidence(row,data) {
     ${voice.length?`<br><b>声音</b> ${voice.join(' · ')}`:''}
     ${row.during.length?`<br><b>同期</b> ${row.during.map(m=>esc(m.name)+' '+number(m.value)+esc(m.unit)).join(' · ')}`:''}</div>
     ${row.metrics.length ? `<div class="pair-key">前后各 ${data.span} 秒　<span>前</span> → <b>后</b>　·　变化</div>${row.metrics.map(pair).join('')}`:''}
-    <p class="subtle">${esc(row.caution)}${row.caution?' · ':''}时段变化只说明关联，不归因到单句。</p>
+    <p class="quote-caution">${row.caution?`<span>${esc(row.caution)}</span> · `:''}同期变化不归因到单句。</p>
     ${row.rewrite?`<p class="try-quote">试讲　${esc(row.rewrite)}</p>`:''}`
 }
 
@@ -36,7 +36,7 @@ function ranks(data) {
       const row=data.rows[item.id-1]
       return `<button data-rank="${item.id}"><small>${i+1}</small><span>${esc(row.quote)}</span><b>+${number(item.delta)}${esc(item.unit)}</b></button>`
     }).join('')||blank('暂无可比较的正向变化')}</div>`).join('')}</div>
-    <p class="subtle">按前后差值排列，同一组数据只展示一句代表原话。点击查看同期动作、投流与其他指标。</p>`
+    <p class="quote-caution">按前后差值排序，每组数据只取一句。</p>`
 }
 
 function progress(data) {
@@ -52,10 +52,10 @@ function progress(data) {
   }).join('')
   return `<div class="coach-split"><div><h3>同标准成绩 · 最近 30 场</h3>${trends||blank('尚无有效评分')}
       ${data.recurring.map(r=>`<p><b>${esc(r.name)}</b>　${esc(r.text)}</p>`).join('')}</div>
-    <div><h3>团队内可以借鉴的片段</h3>
+    <div><h3>团队示范</h3>
     ${data.benchmarks.map(b=>`<article><b>${esc(b.anchor)} · ${esc(b.name)} ${b.score} 分</b>　<small>本场 ${b.mine} 分</small>
        <blockquote>${esc(b.quote)}</blockquote><p>${esc(b.practice)}</p>
-       <a class="inline-link" href="#review/${Number(b.sid)}/${Number(b.time)}">去看原片 · ${clock(b.time)} ↗</a></article>`).join('')||blank('同团队、同标准且有可回看的更高分片段后展示。')}</div></div>`
+       <a class="inline-link" href="#review/${Number(b.sid)}/${Number(b.time)}">去看原片 · ${clock(b.time)} ↗</a></article>`).join('')||blank('暂无同标准的更高分片段')}</div></div>`
 }
 
 function training(data) {
@@ -72,26 +72,56 @@ function usage({cache:c}) {
     <p>本机复用 ${number(c.local_batches)} 批，发起 ${number(c.requests)} 次请求。</p>
     <p>服务端 KV 命中 ${number(c.hit_tokens)} tokens，未命中 ${number(c.miss_tokens)} tokens。</p>
     ${c.hit_rate==null?blank('本轮没有服务端命中率数据。'):`<label class="kv-meter"><progress max="100" value="${c.hit_rate}"></progress> ${number(c.hit_rate)}% 命中</label>`}
-    <p class="subtle">本地复用无需再次请求。服务端命中取自接口返回的输入用量，两者分开计算。</p>`
+    <p class="quote-caution">本地复用与服务端命中分开计算。</p>`
+}
+
+// 按原话顺序分格。长场次合并相邻格，亮格只表示有可对照的样本。
+function quoteTrack(rows) {
+  if (rows.length<2) return ''
+  const size=Math.min(rows.length,300)
+  const paired=Array(size).fill(false)
+  rows.forEach((r,i)=>{if(r.metrics.length) paired[Math.round(i*(size-1)/(rows.length-1))]=true})
+  return `<div class="quote-track">
+    <svg viewBox="0 0 1000 32" preserveAspectRatio="none" aria-hidden="true">
+      ${paired.map((hasPair,i)=>`<path d="M${(i*1000/(size-1)).toFixed(1)} ${hasPair?3:10}v${hasPair?26:12}" stroke="${hasPair?'var(--accent)':'var(--stroke)'}" stroke-width="${Math.min(6,640/size)}"/>`).join('')}
+    </svg>
+    <input type="range" min="0" max="${rows.length-1}" step="1" aria-label="逐句定位">
+  </div>`
 }
 
 export function coaching(root,id,ctx,seek) {
-  let tab=0,span=60,query='',selected=1,data,revision=0
+  let tab=0,span=60,query='',selected=1,data,revision=0,filtered=[]
   root.innerHTML=`<div class="section"><h2>逐句复盘</h2>
     <select aria-label="逐句对照时间">${options([30,60,120].map(v=>[v,'前后各 '+v+' 秒']),String(span))}</select></div>
     <div class="coach-tabs">${tabs.map((t,i)=>`<button data-coach="${i}">${t}</button>`).join('')}</div>
     <div class="coach-content"></div>`
   const body=$('.coach-content',root)
-  function lines() {
-    const filtered=data.rows.filter(r=>!query||[r.quote,r.label,...r.actions].some(v=>v.toLowerCase().includes(query.toLowerCase())))
-    const active=filtered.find(r=>r.id===selected)||filtered[0]
-    selected=active?.id||0
+  function choose(index,scroll=true) {
+    const row=filtered[index]
+    selected=row?.id||0
     const list=$('.coach-lines',body)
-    list.innerHTML=filtered.map(r=>`<button data-quote="${r.id}" aria-pressed="${r.id===selected}"><time>${clock(r.time)}</time>
+    $('[aria-pressed=true]',list)?.setAttribute('aria-pressed','false')
+    const chosen=list.children[index]
+    if(chosen) {
+      chosen.setAttribute('aria-pressed','true')
+      if(scroll) list.scrollTop=chosen.offsetTop-list.clientHeight/3
+    }
+    const track=$('.quote-track input',body)
+    if(track) {
+      track.value=index
+      track.setAttribute('aria-valuetext',`第 ${row.id} 句，${clock(row.time)}`)
+    }
+    $('.coach-contrast',body).innerHTML=evidence(row,data)
+  }
+  function lines() {
+    filtered=data.rows.filter(r=>!query||[r.quote,r.label,...r.actions].some(v=>v.toLowerCase().includes(query.toLowerCase())))
+    $('.quote-position',body).innerHTML=quoteTrack(filtered)
+    const track=$('.quote-track input',body)
+    if(track) track.oninput=()=>choose(track.valueAsNumber)
+    const list=$('.coach-lines',body)
+    list.innerHTML=filtered.map((r,i)=>`<button data-quote="${r.id}" data-index="${i}" aria-pressed="false"><time>${clock(r.time)}</time>
       <span>${esc(r.quote)}</span><small>${esc(r.actions[0]||r.label)}</small></button>`).join('')
-    const chosen=$('[aria-pressed=true]',list)
-    if(chosen) list.scrollTop=chosen.offsetTop-list.clientHeight/3
-    $('.coach-contrast',body).innerHTML=evidence(active,data)
+    choose(Math.max(0,filtered.findIndex(r=>r.id===selected)))
   }
   function render(){
     for(const btn of root.querySelectorAll('[data-coach]')) btn.setAttribute('aria-pressed',String(+btn.dataset.coach===tab))
@@ -101,18 +131,21 @@ export function coaching(root,id,ctx,seek) {
       return
     }
     const m=data.motion
-    body.innerHTML=`<div class="coach-motion"><b>${data.rows.length} 句 · ${data.rows.filter(r=>r.metrics.length).length} 句有前后对照</b>　
-      ${esc(m.source)} · ${number(m.sample_count)} 帧　${m.summary.map(s=>esc(s.name)+' '+s.count+' 段 / '+number(s.seconds)+' 秒').join('　')}
-      <small>${esc(m.message)}</small></div>
-      ${data.rows.length?`<div class="coach-split"><div><input type="search" aria-label="搜索原话或动作" placeholder="搜索原话、动作或话术类型" value="${esc(query)}">
+    body.innerHTML=`<div class="coach-motion">
+      <div><b>${data.rows.length} 句</b><span>${data.rows.filter(r=>r.metrics.length).length} 句有前后对照</span></div>
+      ${m.sample_count?`<details><summary>${esc(m.source)} · ${number(m.sample_count)} 帧</summary>
+        ${m.summary.map(s=>esc(s.name)+' '+s.count+' 段 / '+number(s.seconds)+' 秒').join('　')}
+        <p>${esc(m.message)}</p></details>`:`<span>${esc(m.message)}</span>`}</div>
+      ${data.rows.length?`<div class="coach-split"><div><input type="search" aria-label="搜索原话或动作" placeholder="搜索原话、动作或类型" value="${esc(query)}">
+       <div class="quote-position"></div>
        <div class="coach-lines"></div></div><div class="coach-contrast"></div></div>`:blank('请先转写或导入本场字幕。')}`
     if(!data.rows.length) return
-    $('input',body).oninput=e=>{query=e.target.value;lines()}
+    $('input[type=search]',body).oninput=e=>{query=e.target.value;lines()}
     lines()
   }
   async function refresh(){
     const pending=++revision
-    body.innerHTML=blank('正在对齐本场原话、动作与分时数据…')
+    body.innerHTML=blank('正在对齐原话与数据…')
     data=null
     try {
       const result=await api.coaching(id,span)
@@ -129,13 +162,7 @@ export function coaching(root,id,ctx,seek) {
     if(b.hasAttribute('data-retry-coach')) return refresh()
     if(b.dataset.coach!=null) {tab=+b.dataset.coach;render()}
     if(b.dataset.rank) {tab=0;selected=+b.dataset.rank;query='';render()}
-    if(b.dataset.quote) {
-      const last=$('[data-quote][aria-pressed=true]',root)
-      if(last) last.setAttribute('aria-pressed','false')
-      b.setAttribute('aria-pressed','true')
-      selected=+b.dataset.quote
-      $('.coach-contrast',body).innerHTML=evidence(data.rows[selected-1],data)
-    }
+    if(b.dataset.quote) choose(+b.dataset.index,false)
     if(b.dataset.replay!=null) seek(Number(b.dataset.replay))
   }
   $('select',root).onchange=e=>{span=+e.target.value;refresh()}
@@ -155,10 +182,17 @@ export function processing(root,info) {
       <path class="scan-stroke" d="M64 29L94 46V82L64 99L34 82V46Z" stroke-width="2.1" pathLength="196"/>
       <g class="wave" stroke-width="2.6" stroke-linecap="round">${[4,9,7,17,12,20,6,14,10,5,8].map((v,i)=>
         `<line x1="${44+i*4}" x2="${44+i*4}" y1="${64-v}" y2="${64+v}" style="animation-delay:-${i*.31}s"/>`).join('')}</g>
-    </svg><div role="status"><h3></h3><p></p><ol></ol></div></div>`
+    </svg><div role="status"><h3></h3><p></p><div class="batch-meter" aria-hidden="true"><i></i></div><ol></ol></div></div>`
   const panel=root.firstElementChild
   panel.dataset.active=String(info.active)
   $('h3',panel).textContent=(info.active?'正在分析 · ':'等待处理 · ')+info.label
-  $('p',panel).textContent=info.detail+(info.total?'　已完成 '+info.done+' / '+info.total:'')
-  $('ol',panel).innerHTML=info.steps.map((step,i)=>`<li class="${i===info.index-1?'now':i<info.index-1?'past':''}">${esc(step)}</li>`).join('')
+  const showProgress=info.total>0 && Number.isFinite(info.done)
+  const meter=$('.batch-meter',panel)
+  meter.hidden=!showProgress
+  if(showProgress) meter.style.setProperty('--done',info.done/info.total)
+  $('p',panel).textContent=showProgress?'已完成 '+info.done+' / '+info.total:info.detail
+  if(panel.dataset.step!==String(info.index)) {
+    panel.dataset.step=info.index
+    $('ol',panel).innerHTML=info.steps.map((step,i)=>`<li class="${i===info.index-1?'now':i<info.index-1?'past':''}">${esc(step)}</li>`).join('')
+  }
 }

@@ -136,9 +136,9 @@ struct SettingsWorkspace: View {
             Label("Codex 复盘", systemImage: "sparkles").font(.headline)
             note("使用本机 ChatGPT 账号的 Codex 额度。发送话术、时间码、统计数据、音频特征和六维标准，不发送整段录像。"
                  + ReviewFormat.commerceNotice + "请只处理已获授权的材料。")
-            option("自动复盘", "下播、导入录像或补充材料后自动生成报告。开启时也会处理待复盘场次。关闭后仍可手动复盘和提问。", $draft.automatic)
+            option("自动复盘", "下播、导入或补充材料后自动分析，包括待复盘场次。", $draft.automatic)
             Divider()
-            option("允许向 Codex 发送关键帧", "供镜头表现分析使用。关闭后，抽取的画面只保留在本机。", $draft.images)
+            option("允许向 Codex 发送关键帧", "关闭后，画面仅留在本机。", $draft.images)
             Divider()
             option("分段复盘", draft.prefilter ? "文字预筛优先，预筛期间暂停分段复盘。" :
                     "按时段分析再汇总，适合长场次，需要更多时间和 Codex 额度。", $draft.full)
@@ -149,9 +149,9 @@ struct SettingsWorkspace: View {
     private var deepSeek: some View {
         VStack(alignment: .leading, spacing: 11) {
             Label("DeepSeek Flash", systemImage: "line.3.horizontal.decrease.circle").font(.headline)
-            option("文字预筛", "优先使用 Pi SDK。DeepSeek 仅处理主播原话，用于筛选、分类和改写。重复批次优先读取本地缓存，服务端按实际缓存命中情况计费。需自备密钥，费用另计。最终复盘由 Codex 完成。", $draft.prefilter)
+            option("文字预筛", "仅预筛字幕，优先复用缓存。需自备密钥，费用另计。", $draft.prefilter)
             if !draft.automatic {
-                note("自动复盘已关闭。系统不会自动预筛，手动重新分析时可使用预筛。")
+                note("自动复盘已关闭。仅手动分析时预筛。")
             }
             Divider()
             HStack {
@@ -231,7 +231,7 @@ private struct LocalEnvironment: View {
             }
             status("Codex CLI", "复盘与问答", ready, ready ? "已登录" : installed ? "待登录" : "未检测到")
             Divider()
-            if !health["codex_message"].string.isEmpty {
+            if !ready && !health["codex_message"].string.isEmpty {
                 Text(health["codex_message"].string).foregroundColor(.bossMuted)
             }
             if !ready {
@@ -248,13 +248,14 @@ private struct LocalEnvironment: View {
 
     private func status(_ title: String, _ detail: String, _ ready: Bool, _ text: String? = nil) -> some View {
         HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).fontWeight(.medium)
-                Text(detail).font(.callout).foregroundColor(.bossMuted)
-            }
+            Text(title).fontWeight(.medium).help(detail)
             Spacer()
-            Text(text ?? (ready ? "已就绪" : "未就绪"))
-                .font(.callout).foregroundColor(ready ? .bossAccent : .bossMuted)
+            if ready {
+                Image(systemName: "checkmark.circle.fill").foregroundColor(.bossGood)
+                    .accessibilityLabel(text ?? "已就绪").help(text ?? "已就绪")
+            } else {
+                Text(text ?? "未就绪").foregroundColor(.bossWarning)
+            }
         }
     }
 }

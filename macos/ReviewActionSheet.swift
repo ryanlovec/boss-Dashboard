@@ -53,7 +53,7 @@ struct ReviewActionSheet: View {
                 UploadMeter(progress: store.transfer)
             }
             if !store.actionError.isEmpty {
-                Text(store.actionError).foregroundColor(.red).textSelection(.enabled)
+                Text(store.actionError).foregroundColor(.bossLive).textSelection(.enabled)
             }
             HStack {
                 if store.working, !isSupplement {
@@ -89,10 +89,11 @@ struct ReviewActionSheet: View {
         switch dialog {
         case .note:
             TextEditor(text: $note).font(.body).frame(height: 114).padding(6)
+                .scrollContentBackground(.hidden).background(Color.bossSurfaceRaised, in: RoundedRectangle(cornerRadius: 7))
                 .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.bossLine))
                 .accessibilityLabel("复盘批注")
             Text("\(text.unicodeScalars.count) / 2000 字")
-                .font(.caption).foregroundColor(text.unicodeScalars.count > 2000 ? .red : .bossMuted)
+                .monospacedDigit().foregroundColor(text.unicodeScalars.count > 2000 ? .bossLive : .bossMuted)
         case let .clip(_, duration):
             HStack(spacing: 18) {
                 VStack(alignment: .leading) {
@@ -108,8 +109,8 @@ struct ReviewActionSheet: View {
                 Text("\(ReviewFormat.clock(a)) – \(ReviewFormat.clock(b))  ·  \(ReviewFormat.number(b - a)) 秒")
                     .monospacedDigit().foregroundColor(.bossAccent)
             }
-            Text("录像全长 \(ReviewFormat.number(duration)) 秒。请选择录像内的起止时间，片段最长 600 秒。")
-                .font(.callout).foregroundColor(valid ? .bossMuted : .orange)
+            Text("录像全长 \(ReviewFormat.number(duration)) 秒 · 片段最长 600 秒")
+                .foregroundColor(valid ? .bossMuted : .bossWarning)
         case let .supplement(file, transcript):
             Label(file.lastPathComponent, systemImage: "doc").lineLimit(2).truncationMode(.middle)
             if transcript {
@@ -117,9 +118,12 @@ struct ReviewActionSheet: View {
             } else if file.pathExtension.lowercased() == "jsonl" {
                 Text("将替换本场互动记录。填写第一条 Dycast 事件对应的录像秒数，提前发生的事件用负值。")
                 TextField("首条互动偏移秒数", text: $offset).textFieldStyle(.roundedBorder)
-                if !valid { Text("偏移量应在 ±604800 秒内。").foregroundColor(.orange) }
+                if !valid { Text("偏移量应在 ±604800 秒内。").foregroundColor(.bossWarning) }
             } else {
-                Text("表格需含相对录像开始的时间和至少一项指标。同名指标以表格为准。按商品分析请加“商品名称”列，计算投流 ROI 请在同一行填写“千川消耗”和“千川支付金额”的分时增量。")
+                Text("需含相对录像开始的时间和至少一项指标。同名指标以表格为准。")
+                DisclosureGroup("商品与投流字段") {
+                    Text("按商品分析请加“商品名称”列。计算投流 ROI 请在同一行填写“千川消耗”和“千川支付金额”的分时增量。")
+                }
             }
             if settings["codex_enabled"].bool { sharingNotice }
             else { Text("自动复盘已关闭，导入后将在本机重新处理。").foregroundColor(.bossMuted) }
@@ -137,8 +141,8 @@ struct ReviewActionSheet: View {
     private var sharingNotice: some View {
         let frames = settings["images_enabled"].bool ? "和抽取的关键帧" : ""
         let screening = settings["deepseek_enabled"].bool ? "DeepSeek 会先接收转写文字和片段编号，单独计费。" : ""
-        return Text(screening + "联网复盘会使用 Codex 额度，并发送话术、时间码、统计数据、音频特征、六维标准\(frames)。"
-                    + ReviewFormat.commerceNotice + "请确认已获素材使用授权。")
-            .font(.callout).foregroundColor(.bossMuted).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+        return Label(screening + "联网复盘会使用 Codex 额度，并发送话术、时间码、统计数据、音频特征、六维标准\(frames)。"
+                     + ReviewFormat.commerceNotice + "请确认已获素材使用授权。", systemImage: "exclamationmark.shield")
+            .foregroundColor(.bossWarning).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
     }
 }

@@ -311,7 +311,7 @@ private struct PhonePanel: View {
                     .onChange(of: draft) { text in if !text.isEmpty { didType = false } }
                     .onSubmit { sendText() }
                 Button("发送", action: sendText)
-                    .buttonStyle(.borderedProminent).tint(.bossAccent)
+                    .buttonStyle(.borderedProminent).tint(.bossControl)
                     .disabled(sending || draft.isEmpty)
             }
             .disabled(image == nil || !device.data["keyboard_ready"].bool)

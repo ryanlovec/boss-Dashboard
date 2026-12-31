@@ -1,12 +1,20 @@
 import SwiftUI
 
 extension Color {
-    static let bossAccent = Color(red: 0.00, green: 0.48, blue: 0.43)
-    static let bossInk = Color(red: 0.085, green: 0.16, blue: 0.21)
-    static let bossMuted = Color(red: 0.32, green: 0.40, blue: 0.46)
-    static let bossCanvas = Color(red: 0.952, green: 0.967, blue: 0.974)
-    static let bossPanel = Color(red: 0.998, green: 1, blue: 1)
-    static let bossLine = Color(red: 0.855, green: 0.89, blue: 0.91)
+    static let bossAccent = Color(red: 0.33, green: 0.90, blue: 0.80)
+    static let bossControl = Color(red: 0.02, green: 0.45, blue: 0.42)
+    static let bossInk = Color(red: 0.93, green: 0.96, blue: 1)
+    static let bossMuted = Color(red: 0.63, green: 0.71, blue: 0.78)
+    static let bossCanvas = Color(red: 0.032, green: 0.059, blue: 0.098)
+    static let bossRail = Color(red: 0.045, green: 0.08, blue: 0.127)
+    static let bossPanel = Color(red: 0.063, green: 0.114, blue: 0.165)
+    static let bossSurface = bossPanel
+    static let bossSurfaceRaised = Color(red: 0.09, green: 0.16, blue: 0.22)
+    static let bossLine = Color(red: 0.14, green: 0.21, blue: 0.27)
+    static let bossDivider = bossLine
+    static let bossGood = Color(red: 0.42, green: 0.91, blue: 0.66)
+    static let bossWarning = Color(red: 1, green: 0.77, blue: 0.39)
+    static let bossLive = Color(red: 1, green: 0.44, blue: 0.46)
 }
 
 extension View {
@@ -38,7 +46,7 @@ struct BrandMark: View {
             context.fill(score, with: .color(.bossAccent.opacity(0.24)))
             context.stroke(score, with: .color(.bossAccent), style: style)
             context.fill(Path(ellipseIn: CGRect(x: r * 1.60, y: r * 0.37, width: r * 0.36, height: r * 0.36)),
-                         with: .color(.orange))
+                         with: .color(.bossLive))
         }.accessibilityHidden(true)
     }
 }
@@ -141,6 +149,8 @@ struct DashboardShell: View {
     let client: DashboardClient
     @State private var sidebar = true
     @State private var pausePrompt = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var navigationFocus
 
     var body: some View {
         HStack(spacing: 0) {
@@ -189,23 +199,25 @@ struct DashboardShell: View {
                 BrandMark().frame(width: 33, height: 33)
                 Text("老板看台").font(.system(size: 19, weight: .bold))
             }.padding(.leading, 9).padding(.vertical, 18)
-            navGroup("工作区", [.home, .anchors, .sessions, .phone])
-            navGroup("复盘与分析", [.review, .team, .library])
+            navGroup([.home, .anchors, .sessions])
+            Divider().padding(.horizontal, 10).padding(.vertical, 11)
+            navGroup([.review, .team, .library])
             Spacer()
-            let space = model.health["free_gb"]
-            Label(space.isNull ? "本机存储" : "可用 \(space.string) GB", systemImage: "internaldrive")
-                .font(.callout).foregroundColor(.bossMuted).padding(.leading, 12)
-            Divider().padding(.vertical, 6)
+            navItem(.phone)
             navItem(.settings)
+            Divider().padding(.vertical, 10)
+            let space = model.health["free_gb"]
+            if !space.isNull {
+                Label("\(space.string) GB 可用", systemImage: "internaldrive")
+                    .monospacedDigit().foregroundColor(.bossMuted).padding(.leading, 12)
+            }
         }
         .padding(.horizontal, 12).padding(.bottom, 16).frame(width: 188)
-        .background(Color.bossPanel)
+        .background(Color.bossRail)
     }
 
-    private func navGroup(_ title: String, _ items: [DashboardPage]) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(title).font(.caption.weight(.semibold)).foregroundColor(.bossMuted)
-                .padding(.leading, 12).padding(.top, 12).padding(.bottom, 5)
+    private func navGroup(_ items: [DashboardPage]) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
             ForEach(items, id: \.self) { item in navItem(item) }
         }
     }
@@ -213,44 +225,56 @@ struct DashboardShell: View {
         let active = model.page == item
         return Button {
             model.filter = ""
-            model.page = item
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.20)) { model.page = item }
         } label: {
             HStack(spacing: 11) {
-                Image(systemName: item.symbol).font(.system(size: 15)).frame(width: 20)
-                Text(item.rawValue).fontWeight(active ? .semibold : .regular)
+                Image(systemName: item.symbol).font(.system(size: 16)).frame(width: 20)
+                Text(item.rawValue).font(.system(size: 14, weight: active ? .semibold : .regular))
                 Spacer()
-            }.frame(height: 36).padding(.horizontal, 10).contentShape(Rectangle())
+            }.frame(height: 42).padding(.horizontal, 12).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).foregroundColor(active ? .bossAccent : .bossInk)
-        .background(active ? Color.bossAccent.opacity(0.10) : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+        .buttonStyle(.plain).foregroundColor(active ? .bossAccent : .bossMuted)
+        .background {
+            if active {
+                RoundedRectangle(cornerRadius: 9).fill(Color.bossAccent.opacity(0.10))
+                    .overlay(alignment: .leading) {
+                        Capsule().fill(Color.bossAccent).frame(width: 3, height: 18)
+                    }
+                    .matchedGeometryEffect(id: "page", in: navigationFocus)
+            }
+        }
+        .accessibilityAddTraits(active ? .isSelected : [])
     }
 
     private var controls: some View {
         HStack(spacing: 14) {
             Button { sidebar.toggle() } label: { Image(systemName: "sidebar.left") }
                 .buttonStyle(.plain).help("展开或收起侧栏")
-            Text(model.page.rawValue).font(.system(size: 18, weight: .semibold))
+            Text(model.page.rawValue).font(.system(size: 20, weight: .semibold))
             Spacer()
             if !model.snapshot.isNull {
+                let onboarding = model.page == .home && model.anchors.isEmpty && model.sessions.isEmpty
                 Button {
                     if model.monitoring { pausePrompt = true }
                     else { model.update(client, "/api/monitor", ["enabled": true]) }
                 } label: {
-                    Label(model.monitoring ? "监控已开启" : "启用监控",
-                          systemImage: model.monitoring ? "waveform" : "play.circle")
-                        .foregroundColor(model.monitoring ? .bossAccent : .bossMuted)
-                }.help(model.monitoring ? "暂停全部监控" : "开启监控")
-                if [.home, .anchors, .sessions, .review].contains(model.page) {
+                    HStack(spacing: 8) {
+                        if model.monitoring { MonitorSignal(compact: true, tint: .bossAccent).frame(width: 20, height: 20) }
+                        else { Image(systemName: "play.circle") }
+                        Text(model.monitoring ? "监控中" : "启用监控")
+                    }.foregroundColor(model.monitoring ? .bossAccent : .bossMuted)
+                }.buttonStyle(.plain).help(model.monitoring ? "暂停全部监控" : "开启监控")
+                if !onboarding && [.home, .anchors, .sessions, .review].contains(model.page) {
                     Button { model.sheet = .video } label: { Label("导入录像", systemImage: "square.and.arrow.down") }
                 }
-                if [.home, .anchors].contains(model.page) {
+                if !onboarding && [.home, .anchors].contains(model.page) {
                     Button { model.sheet = .anchor(nil) } label: { Label("添加主播", systemImage: "plus") }
                         .buttonStyle(.borderedProminent)
                 }
                 Button { Task { await reload() } } label: { Image(systemName: "arrow.clockwise") }
                     .buttonStyle(.plain).keyboardShortcut("r").help("刷新数据")
             }
-        }.controlSize(.large).padding(.horizontal, 22).frame(height: 62).background(Color.bossPanel)
+        }.controlSize(.large).padding(.horizontal, 22).frame(height: 64).background(Color.bossRail)
     }
 
     @ViewBuilder private var workspace: some View {

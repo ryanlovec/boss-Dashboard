@@ -215,12 +215,19 @@ def exercise_report_fixture(page, url, details):
     expect(find("#report .advice")).to_contain_text("补充具体用途")
     find("#report .finding").filter(has_text="商品展示").get_by_role("button").click()
     expect(find("video")).to_have_js_property("currentTime", 5)
-    report["radar"][-1]["score"] = 80
+    for axis, score in zip(report["radar"], [90, 80, 64, 76, 86, 84]):
+        axis["score"] = score
     report["skill"].update(score=80, rated=6)
     details["session"]["processing"] = None
     page.reload()
     expect(find(".skill-score")).to_have_text("总分 80 / 100")
     expect(find("#radar .score-shape")).to_have_count(1)
+    expect(find("#radar .weak button.active")).to_contain_text("64")
+    find("#radar .strong button").click()
+    expect(find("#radar .axis-title b")).to_have_text("90")
+    find('#radar [data-axis="0"]').press("ArrowRight")
+    expect(find("#radar .axis-title b")).to_have_text("80")
+    assert find("#radar .radar-beam").evaluate("e=>getComputedStyle(e).transform!=='none'")
     expect(waiting).to_have_count(0)
     page.unroute(archive)
     print("模拟报告的待评、六维总分、高光、改进和证据跳转通过")
@@ -254,6 +261,21 @@ def exercise(page, url, root):
     find = page.locator
     expect(page).to_have_title("直播总览 · 老板看台")
     expect(find("#view")).to_contain_text("接入第一个直播间")
+    expect(find("html")).to_have_css("color-scheme", "dark")
+    expect(find(".hero .signal-art")).to_have_css("animation-name", "signal-drift")
+    expect(find(".hero .radar [data-axis]")).to_have_count(6)
+    page.emulate_media(reduced_motion="reduce")
+    expect(find(".hero .signal-art")).to_have_css("animation-name", "none")
+    assert find(".hero").evaluate("el => el.getAnimations({subtree:true}).length") == 0
+    page.emulate_media(reduced_motion="no-preference")
+    for width in [390, 768, 1024, 1440]:
+        page.set_viewport_size({"width": width, "height": 800})
+        assert find("#view").evaluate("el => el.scrollWidth <= el.clientWidth")
+        assert find(".hero .actions").evaluate("""el=>[...el.children].every(button=>{
+            const b=button.getBoundingClientRect(), h=el.closest('.hero').getBoundingClientRect()
+            return b.left>=h.left && b.right<=h.right && b.bottom<=h.bottom
+        })""")
+    page.set_viewport_size({"width": 1280, "height": 720})
     assert page.url == url + "/"
     assert not find("vite-error-overlay, webpack-dev-server-client-overlay, nextjs-portal").count()
     exercise_dimensions(page, url)

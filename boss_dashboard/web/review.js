@@ -1,5 +1,5 @@
 import {api} from './api.js'
-import {action, tool, esc, date, number, clock, empty, lookup, options, status, $, asText, metrics, stat, sessionBusy, codexReady, codexAccess} from './ui.js'
+import {action, tool, icon, esc, date, number, clock, empty, lookup, options, status, $, asText, metrics, stat, sessionBusy, codexReady, codexAccess} from './ui.js'
 import {heading, reviewNotice} from './views.js'
 import {radar} from './radar.js'
 import {commerceReport} from './commerce.js'
@@ -13,29 +13,26 @@ function entries(rows) {
   return rows.map(f=>`<article class="finding">
     <div class="actions"><strong>${esc(f.category)}</strong>${Number.isFinite(f.time)?action('seek',clock(f.time),'play','text',f.time):''}</div>
     ${f.quote ? `<blockquote>${esc(f.quote)}</blockquote>` : ''}
-    <p>${esc(f.observation)}</p><small>${esc(asText(f.evidence))}</small>
-    ${f.suggestion?`<p class="advice">${esc(f.suggestion)}</p>`:''}</article>`).join('')
+    ${f.observation?`<p>${esc(f.observation)}</p>`:''}
+    ${f.suggestion?`<p class="advice">${icon('star',16)}${esc(f.suggestion)}</p>`:''}
+    ${f.evidence?`<details><summary>关联证据</summary><p>${esc(asText(f.evidence))}</p></details>`:''}</article>`).join('')
 }
 function reviewHeader(s,r,report) {
   const busy=sessionBusy(r.status)
   const warnings=r.error || (report.warnings || []).join('。')
   const hint=[]
-  if (r.status==='reviewing') {
-    const progress=r.review_total>1 ? `分析第 ${r.review_batch} / ${r.review_total} 段` : '复盘'
-    hint.push(`Codex 正在${progress}，完成后会自动更新报告和六维评分。`)
-  }
   if (r.status==='pending_review') {
-    hint.push('本地报告已生成，可先补充文字稿或经营数据。')
-    if (r.manual_review) hint.push('已提交手动复盘，等待 Codex 处理。')
-    else if (!s.settings.codex_enabled) hint.push('自动复盘已关闭，可手动启动或交给 Codex 处理。')
+    if (r.manual_review) hint.push('已提交手动复盘')
+    else if (!s.settings.codex_enabled) hint.push('自动复盘已关闭')
   }
-  if (!busy && !codexReady(s.health)) hint.push(codexAccess(s.health)+'，即可使用 Codex 复盘。')
-  if (!busy && codexReady(s.health) && !s.settings.images_enabled) hint.push('关键帧仅保存在本机。')
-  return `<div class="review-bar"><div class="identity">${status(r.status)}<b>${esc(lookup(s,r.anchor_id))}</b> <small>${date(r.started_at)}</small></div>
-    <div class="actions">${!busy ? action('transcript','导入文字稿','file','small')+action('metrics','导入数据','upload','small') : '处理完成后可导入数据'}</div>
+  if (!busy && !codexReady(s.health)) hint.push(codexAccess(s.health))
+  return `<div class="review-bar"><div class="identity">${status(r.status)}<b>${esc(lookup(s,r.anchor_id))}</b> <time>${date(r.started_at)}</time></div>
+    <div class="actions">${!busy ? action('transcript','导入文字稿','file','small')+action('metrics','导入数据','upload','small') : ''}</div>
     </div>
     ${warnings ? `<div class="notice">${esc(warnings)}</div>` : ''}
-    ${hint.length ? `<div class="review-hint">${esc(hint.join(''))} ${busy ? '' : '<a class="inline-link" href="#settings">复盘设置 →</a>'}</div>` : ''}`
+    ${hint.length ? `<div class="review-hint">${esc(hint.join(' · '))}　<a class="inline-link" href="#settings">复盘设置 →</a></div>` : ''}
+    ${report.source==='Codex'&&report.overview?`<button class="review-verdict" data-do="report">
+      ${icon('star',22)}<span>${esc(report.overview.split('\n')[0])}</span><b>完整报告 ${icon('right',15)}</b></button>`:''}`
 }
 
 function reportDetails(report,r) {
@@ -47,10 +44,10 @@ function reportDetails(report,r) {
     ['改进建议',findings.filter(f=>f.kind==='改进')],
     ['复盘观察',findings.filter(f=>!['高光','改进'].includes(f.kind))]
   ]
-  const placeholder=sessionBusy(r.status) ? '处理完成后，报告会自动显示在这里。' : '暂无报告，导入文字稿或经营数据后可重新分析。'
+  const placeholder=sessionBusy(r.status) ? '正在生成报告…' : '暂无报告，请导入文字稿或经营数据。'
   return `<section class="surface pad report-text">
     <div class="section"><h2>复盘报告</h2><small>${esc(source)}</small></div>
-    <p>${esc(report.overview || placeholder)}</p>
+    <p class="overview">${esc(report.overview || placeholder)}</p>
     ${sections.map(([title,rows])=>rows.length ? `<section><h3>${title}</h3>${entries(rows)}</section>` : '').join('')}
     ${report.actions?.length ? `<h3>下场行动</h3><ul>${report.actions.map(item=>`<li>${esc(asText(item))}</li>`).join('')}</ul>`:''}
     ${sources.length ? `<details><summary>本地统计 · ${sources.length} 条关联</summary>${entries(sources)}</details>`:''}
@@ -91,10 +88,13 @@ function samples(rows,key,duration) {
     }
   }
   push()
-  return `<div class="curve-scale"><small>最高 ${stat(key,hi)}</small><small>最低 ${stat(key,lo)}</small></div>
+  const line=plotted.map(p=>x(p).toFixed(2)+','+y(p).toFixed(2)).join(' ')
+  return `<div class="curve-scale"><span>最高 ${stat(key,hi)}</span><span>最低 ${stat(key,lo)}</span></div>
   <div class="curve" tabindex="0" aria-label="时间轴，左右方向键移动五秒">
     <svg viewBox="0 0 1000 120" preserveAspectRatio="none" aria-hidden="true">
-      <polyline fill="none" stroke="var(--accent)" stroke-width="1.6" vector-effect="non-scaling-stroke" points="${plotted.map(p=>x(p).toFixed(2)+','+y(p).toFixed(2)).join(' ')}"/>
+      <defs><linearGradient id="curve-fill" x2="0" y2="1"><stop stop-color="var(--accent)" stop-opacity=".3"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs>
+      <polygon points="${x(plotted[0])},120 ${line} ${x(plotted.at(-1))},120" fill="url(#curve-fill)"/>
+      <polyline fill="none" stroke="var(--accent)" stroke-width="1.8" vector-effect="non-scaling-stroke" points="${line}"/>
       ${plotted.length<80 ? plotted.map(p=>`<circle cx="${x(p)}" cy="${y(p)}" r="3" fill="var(--accent)"/>`).join('') : ''}
     </svg><i id="cursor"></i><output></output>
   </div><div class="curve-scale"><small>00:00:00</small><small>${clock(duration)}</small></div>`
@@ -109,13 +109,13 @@ function comparison(row, span, segment) {
   ].filter(([,v])=>Number.isFinite(v)).map(([k,v,u])=>`<span>${k} ${number(v)} ${u}</span>`).join('') : ''
   return `${segment?`<blockquote>${esc(segment.text)}</blockquote>`:''}
     ${audio?`<div class="audio">${audio}</div>`:''}
-    ${!keys.length ? '<p class="subtle">这个时段缺少前后配对数据，请切换时间窗口或导入经营数据。</p>' :
+    ${!keys.length ? '<p class="missing">缺少配对数据，请切换时间窗口或导入经营数据。</p>' :
       `<div class="compare-row labels"><span>指标</span><span>说话前</span><span>说话后</span><span>变化</span></div>
       ${keys.map(k=>{
         const [before,after] = window[k]
         const delta=Number.isFinite(before)&&Number.isFinite(after)?after-before:null
         return `<div class="compare-row"><span>${esc(metrics[k])}</span><button data-do="seek" data-value="${Math.max(0,segment.start-Number(span))}" title="回到前一时段起点">${stat(k,before)}</button><button data-do="seek" data-value="${Number(segment.end)}" title="回到后一时段起点">${stat(k,after)}</button><span class="${delta>0?'up':delta<0?'down':''}">${delta>0?'+':''}${stat(k,delta)}</span></div>`
-      }).join('')}<small>点击前后数值回放对应时段。对比话术前后各 ${span} 秒，仅显示有记录的指标。相邻话术的窗口可能重叠。</small>`}`
+      }).join('')}<p class="overlap-note">相邻话术的时间窗口可能重叠。</p>`}`
 }
 
 function nearest(rows, time, key='time') {
@@ -132,7 +132,7 @@ export async function review(ctx,id,initial) {
   const {view,state:s,signal,navigate,toast,failure,pop,reload}=ctx
   if (!id) {
     view.innerHTML=heading('复盘工作台',action('import','导入录像','upload','primary'))+`
-      <div id="radar"></div>${empty('录制或导入一场直播，即可查看话术、经营数据和六维复盘。',reviewNotice(s.settings),'review')}`
+      <div id="radar"></div>`
     radar(ctx,$('#radar'),[],null)
     return
   }
@@ -149,7 +149,7 @@ export async function review(ctx,id,initial) {
     <div id="review-status" aria-live="polite"></div>
     <div id="review-processing"></div>
     <div id="radar"></div>
-    ${summary.length?`<div class="summary-strip">${summary.map(k=>`<div><small>${metrics[k]}</small><b>${stat(k,r.summary[k])}</b></div>`).join('')}</div>`:''}
+    ${summary.length?`<div class="summary-strip">${summary.map(k=>`<div class="${k==='gmv'||k==='peak_online'?'key-stat':''}"><small>${metrics[k]}</small><b>${stat(k,r.summary[k])}</b></div>`).join('')}</div>`:''}
     <section class="surface pad coach" id="coach"></section>
     <div class="review-grid" id="evidence">
       <section class="surface pad playback">
@@ -159,7 +159,7 @@ export async function review(ctx,id,initial) {
         ${frames.length ? `<div class="frames">${frames.map((f,i)=>`<button data-do="seek" data-value="${Number(f.time)}" data-frame="${i}">
           <img loading="lazy" src="${esc(api.frame(f.url))}" alt=""><span>${clock(f.time)}</span></button>`).join('')}</div>`:''}
         <div class="section"><h3>数据曲线</h3>${activeMetrics.length?`<select id="metric" aria-label="曲线指标">${options(activeMetrics.map(k=>[k,metrics[k]]))}</select>`:''}</div>
-        <div id="plot">${activeMetrics.length?'':'<p class="subtle">导入带时间戳的经营数据后，可点击曲线定位录像。</p>'}</div>
+        <div id="plot">${activeMetrics.length?'':'<p class="missing">缺少带时间戳的经营数据。</p>'}</div>
         <div id="notes"></div>
       </section>
       <section class="surface pad script">
@@ -167,11 +167,11 @@ export async function review(ctx,id,initial) {
         ${segments.length ? `<input type="search" id="phrase" placeholder="搜索本场原话" aria-label="搜索本场原话">
         <div class="phrases">${segments.map((t,i)=>`<button data-line="${i}"><time>${clock(t.start)}</time>${esc(t.text)}</button>`).join('')}</div>
         <div class="section"><h3>话术前后对比</h3><select id="window" aria-label="对比时间窗口">${options([5,15,30,60,120,300].map(t=>[t,'前后各 '+t+' 秒']),span)}</select></div>
-        <div id="compare"></div>` : empty('暂无文字稿，支持导入 SRT 或带时间戳的 JSON。',action('transcript','导入文字稿','file'),'file')}
+        <div id="compare"></div>` : empty('暂无文字稿，可导入 SRT 或 JSON。',action('transcript','导入文字稿','file'),'file')}
       </section></div>
       <div id="session-sync" aria-live="polite"></div>
       <div id="commerce"></div>
-      <div id="report"></div>`
+      <div id="report" tabindex="-1"></div>`
   const player=$('video',view)
   const coach=coaching($('#coach'),id,ctx,seek)
   processing($('#review-processing'),r.processing)
@@ -309,6 +309,10 @@ export async function review(ctx,id,initial) {
     const btn=e.target.closest('[data-do]')
     if(!btn) return
     const {do:key,value}=btn.dataset
+    if(key==='report') {
+      $('#report').focus({preventScroll:true})
+      $('#report').scrollIntoView({block:'start'})
+    }
     if(key==='seek') seek(Number(value), !btn.closest('.playback'))
     if(key==='export') exportMenu(ctx,id,r)
     if(key==='sync') {

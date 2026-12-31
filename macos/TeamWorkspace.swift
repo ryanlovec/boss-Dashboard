@@ -327,7 +327,7 @@ private struct TeamRanking: View {
                             Text(String(row.name.prefix(1)))
                                 .font(.system(size: 11, weight: .semibold))
                                 .frame(width: 25, height: 25)
-                                .foregroundColor(row.id == active ? .white : .bossAccent)
+                                .foregroundColor(row.id == active ? .bossCanvas : .bossAccent)
                                 .background(row.id == active ? Color.bossAccent : .bossAccent.opacity(0.09),
                                             in: Circle())
                             Text(row.name).lineLimit(1).fontWeight(.medium)
@@ -543,7 +543,7 @@ private struct TeamQuestionView: View {
                         .textFieldStyle(.roundedBorder).disabled(model.waiting)
                         .onSubmit { model.ask(client) }
                     Button("发送") { model.ask(client) }
-                        .buttonStyle(.borderedProminent).tint(.bossAccent).disabled(!model.canSend)
+                        .buttonStyle(.borderedProminent).tint(.bossControl).disabled(!model.canSend)
                 }.controlSize(.large)
                 if model.exceedsLimit { Text("问题长度不能超过 2000 字。").foregroundColor(.orange) }
             }

@@ -153,8 +153,8 @@ private struct LaunchView: View {
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .tint(.bossAccent).foregroundColor(.bossInk).background(Color.bossCanvas)
-        .preferredColorScheme(.light).environment(\.locale, Locale(identifier: "zh_CN"))
+        .tint(.bossControl).foregroundColor(.bossInk).background(Color.bossCanvas)
+        .preferredColorScheme(.dark).environment(\.locale, Locale(identifier: "zh_CN"))
     }
 }
 
@@ -180,7 +180,7 @@ final class BossApplication: NSObject, NSApplicationDelegate, NSWindowDelegate {
         source.setEventHandler { NSApp.terminate(nil) }
         termination = source
         source.resume()
-        NSApp.appearance = NSAppearance(named: .aqua)
+        NSApp.appearance = NSAppearance(named: .darkAqua)
         NSApp.mainMenu = makeMenu()
         let controller = NSHostingController(rootView: LaunchView(service: service, model: model))
         controller.sizingOptions = []

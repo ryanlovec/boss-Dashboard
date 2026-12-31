@@ -38,15 +38,17 @@ function menuLink([id,name]) {
   return `<a href="#${id}" ${route===id?'aria-current="page"':''} aria-label="${esc(name)}" title="${esc(name)}">${icon(id,19)}<span>${name}</span></a>`
 }
 function chrome() {
-  $('#nav').innerHTML = `<small>工作区</small>${menu.slice(0,4).map(menuLink).join('')}<small>复盘与分析</small>${menu.slice(4).map(menuLink).join('')}`
-  $('#rail-footer').innerHTML = `<div class="storage">${icon('disk',18)}<div>本地存储<small>${Number.isFinite(state.health.free_gb) ? number(state.health.free_gb)+' GB 可用' : '容量未知'}</small></div></div>${menuLink(['settings','系统设置'])}`
+  $('#nav').innerHTML = menu.slice(0,3).map(menuLink).join('')+'<hr>'+menu.slice(4).map(menuLink).join('')
+  const storage = Number.isFinite(state.health.free_gb) ? number(state.health.free_gb)+' GB 可用' : ''
+  $('#rail-footer').innerHTML = menuLink(menu[3])+menuLink(['settings','系统设置'])+
+    (storage ? `<div class="storage" title="${storage}">${icon('disk',17)}<div>${storage}</div></div>` : '')
   $('#top').innerHTML = `${tool('rail','展开或收起侧栏','panel')}
-    <span class="crumb">${['review','library','team'].includes(route) ? '复盘与分析' : '工作区'} ${icon('right',13)}<b>${title(route)}</b></span>
-    <button class="quick" data-do="search">${icon('search',16)} 搜索主播或场次 <kbd>${navigator.platform.startsWith('Mac') ? '⌘ K' : 'Ctrl K'}</kbd></button>
+    ${route==='home' ? `<span class="crumb">${title(route)}</span>` : ''}
+    <button class="quick" data-do="search">${icon('search',16)} 搜索 <kbd>${navigator.platform.startsWith('Mac') ? '⌘ K' : 'Ctrl K'}</kbd></button>
     <div class="monitor-toggle">
       <button data-do="monitor" aria-pressed="${!!state.monitoring}" title="${state.monitoring?'暂停全局监控':'启动全局监控'}">
-        <span class="status ${state.monitoring?'live':''}">${state.monitoring?'监控运行中':'监控已暂停'}</span>
-        ${icon(state.monitoring?'pause':'play',15)}
+        <span class="status ${state.monitoring?'live':''}">${state.monitoring?'监控中':'监控已暂停'}</span>
+        ${state.monitoring ? '<span class="watch-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>' : icon('play',15)}
       </button>
     </div>`
 }
@@ -108,12 +110,12 @@ async function reload(full = true) {
   }
   if (!['home','anchors'].includes(route) || view.contains(document.activeElement) && document.activeElement !== view) return
   const query = $('#filter')?.value
-  if (route==='home' && !state.anchors.length && !state.sessions.length && $('#wave')) {
-    const health = $('.health')
+  if (route==='home' && !state.anchors.length && !state.sessions.length && $('.hero .wave')) {
+    const health = $('.system-line')
     if (health) {
       const staging = document.createElement('div')
       staging.innerHTML = home(state)
-      health.replaceWith($('.health',staging))
+      health.replaceWith($('.system-line',staging))
     }
     return
   }

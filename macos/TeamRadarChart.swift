@@ -1,30 +1,64 @@
 import SwiftUI
 
+struct RadarHighlights {
+    let scores: [Double?]
+    let strongest: Int?
+    let weakest: Int?
+
+    init(_ axes: [JSON]) {
+        let values = axes.map { $0["score"].reviewNumber }
+        scores = values
+        let ranked = values.compactMap { $0 }
+        if let high = ranked.max(), let low = ranked.min(), high > low {
+            strongest = values.firstIndex(of: high)
+            weakest = values.firstIndex(of: low)
+        } else {
+            strongest = nil
+            weakest = nil
+        }
+    }
+
+    func color(_ index: Int) -> Color {
+        if let weakest, scores[weakest] == scores[index] { return .bossWarning }
+        if let strongest, scores[strongest] == scores[index] { return .bossGood }
+        return .bossAccent
+    }
+}
+
 /// 团队均分和单场复盘共用同一组坐标。缺失分数时断开连线，不补零。
 struct TeamRadarChart: View {
     let axes: [JSON]
     let baseline: [JSON]
     @Binding var selected: Int
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var revealed = false
 
     var body: some View {
         GeometryReader { geometry in
             if axes.count == 6 {
                 let plot = RadarPlot(size: geometry.size)
+                let highlights = RadarHighlights(axes)
                 ZStack {
                     grid(plot)
                     if baseline.count == 6 {
-                        series(baseline, plot: plot, historical: true)
+                        series(RadarHighlights(baseline), plot: plot, historical: true)
                     }
-                    series(axes, plot: plot, historical: false)
+                    series(highlights, plot: plot, historical: false)
+                        .scaleEffect(revealed || reduceMotion ? 1 : 0.15)
+                        .opacity(revealed || reduceMotion ? 1 : 0)
+                        .animation(reduceMotion ? nil : .easeOut(duration: 0.52), value: revealed)
                     ForEach(0..<6, id: \.self) { index in
                         let wedge = plot.sector(index)
-                        wedge.fill(selected == index ? Color.bossAccent.opacity(0.06) : .clear)
+                        let tint = highlights.color(index)
+                        wedge.fill(tint.opacity(selected == index ? 0.12 : 0))
                             .contentShape(wedge)
                             .onTapGesture { selected = index }
-                        label(index, plot: plot)
+                        label(index, plot: plot, tint: tint, score: highlights.scores[index])
                     }
                 }
                 .frame(width: geometry.size.width, height: geometry.size.height)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.23), value: selected)
+                .onAppear { revealed = true }
             } else {
                 Text("暂无六维指标").foregroundColor(.bossMuted)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -37,12 +71,12 @@ struct TeamRadarChart: View {
     private func grid(_ plot: RadarPlot) -> some View {
         ZStack {
             plot.hexagon(1).fill(
-                RadialGradient(colors: [.bossPanel, .bossAccent.opacity(0.045)],
+                RadialGradient(colors: [.bossAccent.opacity(0.15), .bossAccent.opacity(0.025)],
                                center: .center, startRadius: 0, endRadius: plot.radius)
             )
             ForEach(1...5, id: \.self) { level in
                 plot.hexagon(CGFloat(level) / 5)
-                    .stroke(Color.bossAccent.opacity(level == 5 ? 0.30 : 0.15), lineWidth: 1)
+                    .stroke(Color.bossAccent.opacity(level == 5 ? 0.44 : 0.19), lineWidth: 1)
             }
             Path { path in
                 for index in 0..<6 {
@@ -69,10 +103,9 @@ struct TeamRadarChart: View {
         .accessibilityHidden(true)
     }
 
-    private func series(_ values: [JSON], plot: RadarPlot, historical: Bool) -> some View {
-        let points: [CGPoint?] = values.enumerated().map { index, axis in
-            let score = axis["score"]
-            return score.isNull ? nil : plot.point(index, CGFloat(min(100, max(0, score.double))) / 100)
+    private func series(_ values: RadarHighlights, plot: RadarPlot, historical: Bool) -> some View {
+        let points: [CGPoint?] = values.scores.enumerated().map { index, score in
+            score.map { plot.point(index, CGFloat(min(100, max(0, $0))) / 100) }
         }
         let complete = points.allSatisfy { $0 != nil }
         let shape = Path { path in
@@ -95,15 +128,23 @@ struct TeamRadarChart: View {
         let ink = historical ? Color.bossMuted : .bossAccent
         return ZStack {
             if complete && !historical {
-                shape.fill(LinearGradient(colors: [.bossAccent.opacity(0.28), .cyan.opacity(0.07)],
+                shape.fill(LinearGradient(colors: [.bossAccent.opacity(0.46), .cyan.opacity(0.12)],
                                           startPoint: .topLeading, endPoint: .bottomTrailing))
             }
-            shape.stroke(ink, style: StrokeStyle(lineWidth: historical ? 1.3 : 2.1,
+            shape.stroke(ink, style: StrokeStyle(lineWidth: historical ? 1.5 : 2.5,
                                                   lineJoin: .round, dash: historical ? [4, 4] : []))
+                .shadow(color: historical ? .clear : ink.opacity(0.50), radius: 5)
+            if !historical, points.indices.contains(selected), let point = points[selected] {
+                let tint = values.color(selected)
+                Circle().fill(tint.opacity(0.18))
+                    .overlay(Circle().stroke(tint.opacity(0.9), lineWidth: 1.5))
+                    .frame(width: 22, height: 22)
+                    .position(point)
+            }
             ForEach(0..<6, id: \.self) { index in
                 if let point = points[index] {
-                    let size: CGFloat = historical ? 5 : (index == selected ? 10 : 7)
-                    Circle().fill(historical ? Color.bossPanel : ink)
+                    let size: CGFloat = historical ? 5 : (index == selected ? 12 : 8)
+                    Circle().fill(historical ? Color.bossPanel : values.color(index))
                         .overlay(Circle().stroke(historical ? ink : Color.bossPanel, lineWidth: 1.5))
                         .frame(width: size, height: size)
                         .position(point)
@@ -113,11 +154,10 @@ struct TeamRadarChart: View {
         .accessibilityHidden(true)
     }
 
-    private func label(_ index: Int, plot: RadarPlot) -> some View {
+    private func label(_ index: Int, plot: RadarPlot, tint: Color, score: Double?) -> some View {
         let dimension = axes[index]
         let name = dimension["name"].string
-        let value = dimension["score"].isNull ? "待评" : dimension["score"].double.formatted(
-            .number.precision(.fractionLength(0...1)))
+        let value = score.map(ReviewFormat.number) ?? "待评"
         let active = selected == index
         let atTopOrBottom = index % 3 == 0
         let width = atTopOrBottom ? min(180, plot.size.width * 0.55) : plot.sideWidth
@@ -128,18 +168,21 @@ struct TeamRadarChart: View {
             selected = index
         } label: {
             VStack(spacing: 1) {
-                Text(name).font(.system(size: 11, weight: .medium))
+                Text(name).font(.system(size: 13, weight: active ? .bold : .medium))
                     .lineLimit(1).minimumScaleFactor(0.83).truncationMode(.tail)
-                Text(value).font(.system(size: 13, weight: .semibold, design: .rounded)).monospacedDigit()
+                if score != nil {
+                    Text(value).font(.system(size: 16, weight: .bold, design: .rounded))
+                        .monospacedDigit().foregroundColor(tint)
+                }
             }
-            .foregroundColor(active ? .bossAccent : .bossInk)
-            .frame(width: width, height: 36)
-            .background(active ? Color.bossAccent.opacity(0.11) : .clear,
+            .foregroundColor(active ? tint : .bossInk)
+            .frame(width: width, height: 40)
+            .background(active ? tint.opacity(0.13) : .clear,
                         in: RoundedRectangle(cornerRadius: 8))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help("\(name) · \(value)")
+        .help([name + " · " + value, dimension["description"].string].filter { !$0.isEmpty }.joined(separator: "\n"))
         .accessibilityLabel("\(name) \(value)")
         .accessibilityAddTraits(active ? .isSelected : [])
         .position(x: x, y: y)

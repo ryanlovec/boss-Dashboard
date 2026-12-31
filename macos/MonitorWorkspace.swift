@@ -15,23 +15,28 @@ private struct MonitorRow: Identifiable {
 
 private struct SignalLabel: View {
     let code: String
+    var animated = false
     private var label: String {
         if let state = sessionStates.first(where: { $0.0 == code }) { return state.1 }
         return ["live":"直播中", "local":"仅本地", "offline":"未开播", "paused":"已暂停"][code] ?? "待检测"
     }
     private var ink: Color {
         switch code {
-        case "recording", "error": return Color(red: 0.77, green: 0.16, blue: 0.23)
-        case "live", "completed": return .bossAccent
-        case "processing", "reviewing": return .indigo
-        case "pending_review", "queued": return Color(red: 0.62, green: 0.34, blue: 0.03)
+        case "recording", "live": return .bossLive
+        case "completed": return .bossGood
+        case "processing", "reviewing": return .bossAccent
+        case "pending_review", "queued", "error", "interrupted": return .bossWarning
         default: return .bossMuted
         }
     }
     var body: some View {
         HStack(spacing: 6) {
-            Circle().fill(ink).frame(width: 6, height: 6)
-            Text(label).font(.callout.weight(.medium))
+            if animated {
+                MonitorSignal(compact: true).frame(width: 20, height: 20)
+            } else {
+                Circle().fill(ink).frame(width: 6, height: 6)
+            }
+            Text(label).font(animated ? .headline : .body)
         }.foregroundColor(ink).fixedSize()
     }
 }
@@ -42,37 +47,99 @@ private struct LivePreview: View {
     let status: String
     let edit: () -> Void
     let stop: () -> Void
+    let focus: (() -> Void)?
     @State private var preview: NSImage?
-    var body: some View {
-        VStack(spacing: 10) {
-            ZStack {
-                Color.bossCanvas
-                if let preview {
-                    Image(nsImage: preview).resizable().scaledToFit()
-                } else {
-                    Label(status == "recording" ? "正在获取画面" : "未开启录制", systemImage: "video")
+
+    private var online: String {
+        let count = host.data["online"]
+        return count.isNull ? "—" : count.int.formatted()
+    }
+
+    private var picture: some View {
+        Rectangle().fill(Color.bossCanvas).overlay {
+            if let preview {
+                Image(nsImage: preview).resizable().scaledToFill()
+                    .blur(radius: 24).opacity(0.27)
+                Image(nsImage: preview).resizable().scaledToFit()
+                    .accessibilityLabel("\(host.data["name"].string) 录制预览")
+            } else {
+                VStack(spacing: 8) {
+                    if focus == nil {
+                        MonitorSignal()
+                    } else {
+                        Image(systemName: "video").font(.largeTitle).foregroundColor(.bossMuted)
+                    }
+                    Text(status == "recording" ? "等待画面" : "未开启录制")
                         .foregroundColor(.bossMuted)
+                }.padding(20)
+            }
+        }.clipped()
+    }
+
+    private var actions: some View {
+        HStack(spacing: 12) {
+            if status == "recording" {
+                Button(action: stop) {
+                    Label("停止录制", systemImage: "stop.fill").foregroundColor(.bossLive)
                 }
             }
-            .frame(height: 188)
-            .frame(maxWidth: .infinity)
-            .clipShape(RoundedRectangle(cornerRadius: 9))
-            HStack {
-                Text(host.data["name"].string).fontWeight(.semibold).lineLimit(1)
-                Spacer()
-                SignalLabel(code: status)
-                Button(action: edit) { Image(systemName: "slider.horizontal.3") }.help("编辑主播")
-            }
-            HStack {
-                let online = host.data["online"]
-                Text(online.isNull ? "暂无在线人数" : "\(online.int) 人在线").foregroundColor(.bossMuted)
-                Spacer()
-                if status == "recording" {
-                    Button("停止录制", action: stop).controlSize(.small)
+            Button(action: edit) {
+                Image(systemName: "slider.horizontal.3").accessibilityLabel("编辑主播")
+            }.help("编辑主播")
+        }
+    }
+
+    var body: some View {
+        Group {
+            if let focus {
+                VStack(spacing: 0) {
+                    Button(action: focus) {
+                        picture.frame(height: 176)
+                            .overlay(alignment: .topTrailing) {
+                                Image(systemName: "viewfinder")
+                                    .padding(7).background(.black.opacity(0.6), in: Circle()).padding(9)
+                            }
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).help("设为主画面")
+                    .accessibilityLabel("将\(host.data["name"].string)设为主画面")
+                    VStack(spacing: 10) {
+                        HStack {
+                            Text(host.data["name"].string).font(.headline).lineLimit(1)
+                            Spacer()
+                            SignalLabel(code: status)
+                        }
+                        HStack {
+                            Label(online, systemImage: "person.2.fill").monospacedDigit()
+                                .foregroundColor(.bossAccent).help("在线人数")
+                            Spacer()
+                            actions
+                        }
+                    }.padding(13)
                 }
+            } else {
+                HStack(spacing: 0) {
+                    picture
+                    VStack(alignment: .leading, spacing: 10) {
+                        SignalLabel(code: status, animated: preview != nil)
+                        Text(host.data["name"].string).font(.system(size: 28, weight: .bold))
+                            .lineLimit(1).minimumScaleFactor(0.75)
+                        Spacer()
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            Text(online).font(.system(size: 53, weight: .bold, design: .rounded))
+                                .foregroundColor(.bossAccent).monospacedDigit()
+                                .lineLimit(1).minimumScaleFactor(0.55)
+                            Text("在线").font(.headline).foregroundColor(.bossMuted).fixedSize()
+                        }
+                        Spacer()
+                        actions.controlSize(.large)
+                    }.padding(30).frame(minWidth: 300, maxWidth: 410, alignment: .leading)
+                }
+                .frame(height: 310)
             }
         }
-        .bossCard(padding: 11)
+        .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+        .bossCard(padding: 0)
         .task(id: status) {
             preview = nil
             guard status == "recording" else { return }
@@ -94,7 +161,7 @@ struct MonitorWorkspace: View {
     let client: DashboardClient
     @State private var search = ""
     @State private var stopping: MonitorRow?
-    @State private var previewDimension = 0
+    @State private var focusedHost: Int?
     private var hosts: [MonitorRow] { model.anchors.map(MonitorRow.init) }
     private var live: [MonitorRow] { hosts.filter { ["recording", "live"].contains(model.status(of: $0.data)) } }
     private var names: [Int: String] { Dictionary(uniqueKeysWithValues: hosts.map { ($0.id, $0.data["name"].string) }) }
@@ -123,15 +190,22 @@ struct MonitorWorkspace: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                switch model.page {
-                case .anchors: hostList
-                case .sessions: archive
-                default: overview
+        GeometryReader { viewport in
+            ScrollViewReader { scroll in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        switch model.page {
+                        case .anchors: hostList
+                        case .sessions: archive
+                        default: overview(height: viewport.size.height)
+                        }
+                    }
+                    .padding(24).frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .onChange(of: focusedHost) { id in
+                    if let id { scroll.scrollTo(id, anchor: .top) }
                 }
             }
-            .padding(24).frame(maxWidth: .infinity, alignment: .leading)
         }
         .confirmationDialog("停止本场录制并关闭这位主播的自动录制？已录制的部分将进入归档。",
             isPresented: Binding(get: { stopping != nil }, set: { if !$0 { stopping = nil } }),
@@ -141,78 +215,126 @@ struct MonitorWorkspace: View {
             }
     }
 
-    @ViewBuilder private var overview: some View {
-        if hosts.isEmpty && model.sessions.isEmpty {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 16) {
-                    Label("直播监控与复盘", systemImage: "waveform").foregroundColor(.bossAccent)
-                    Text("接入第一个直播间").font(.system(size: 28, weight: .bold))
-                    Text("开播后自动录制，下播后转写并复盘。\n也可以从一段本地录像开始。")
-                        .foregroundColor(.bossMuted).lineSpacing(5)
-                    HStack {
-                        Button("添加主播") { model.sheet = .anchor(nil) }.buttonStyle(.borderedProminent)
-                        Button("导入录像") { model.sheet = .video }
-                    }.controlSize(.large)
-                }.padding(.leading, 12)
-                Spacer()
-                VStack(spacing: 9) {
-                    TeamRadarChart(axes: model.settings["dimensions"].array, baseline: [], selected: $previewDimension)
-                        .frame(width: 350, height: 245)
-                    Button("设置六维评估标准") { model.sheet = .criteria }.buttonStyle(.link)
-                }
-            }.frame(maxWidth: .infinity).bossCard(padding: 24)
+    @ViewBuilder private func overview(height: CGFloat) -> some View {
+        let firstUse = hosts.isEmpty && model.sessions.isEmpty
+        let active = live
+        let focused = active.first { $0.id == focusedHost }
+            ?? active.first { model.status(of: $0.data) == "recording" }
+            ?? active.first
+        if let main = focused {
+            preview(main).id(main.id)
         } else {
+            standby(firstUse: firstUse)
+                .frame(height: firstUse ? min(640, max(320, height - 142)) : 234)
+                .background(LinearGradient(colors: [.bossSurface, .bossCanvas],
+                                           startPoint: .topLeading, endPoint: .bottomTrailing))
+                .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+                .bossCard(padding: 0)
+        }
+        if !firstUse {
+            if let issue = hosts.first(where: { !$0.data["error"].string.isEmpty }) {
+                Button { model.page = .anchors } label: {
+                    Label(issue.data["name"].string + " · " + issue.data["error"].string, systemImage: "exclamationmark.triangle.fill")
+                        .foregroundColor(.bossWarning)
+                }.buttonStyle(.plain)
+            }
             HStack(spacing: 0) {
                 summary("全部主播", hosts.count, .anchors)
                 Divider()
-                summary("直播中", live.count, .anchors)
+                summary("直播中", active.count, .anchors, color: .bossLive)
                 Divider()
-                summary("录制中", model.sessions.filter { $0["status"].string == "recording" }.count, .sessions, "recording")
+                summary("录制中", model.sessions.filter { $0["status"].string == "recording" }.count,
+                        .sessions, "recording", color: .bossLive)
                 Divider()
-                summary("待复盘", model.sessions.filter { $0["status"].string == "pending_review" }.count, .sessions, "pending_review")
-            }.bossCard(padding: 12)
-            if let issue = hosts.first(where: { !$0.data["error"].string.isEmpty }) {
-                Button { model.page = .anchors } label: {
-                    Label(issue.data["name"].string + " · " + issue.data["error"].string, systemImage: "exclamationmark.triangle")
-                        .foregroundColor(.red)
-                }.buttonStyle(.plain)
-            }
-            section("实时看台", "管理主播", .anchors)
-            if live.isEmpty {
-                HStack(spacing: 15) {
-                    Image(systemName: "dot.radiowaves.left.and.right").font(.title2).foregroundColor(.bossAccent)
-                    let enabled = hosts.filter { $0.data["auto_monitor"].bool }.count
-                    Text(!model.monitoring ? "监控已暂停" : enabled > 0 ? "正在等待 \(enabled) 位主播开播" : "还没有启用监控的直播间")
-                    Spacer()
-                    Button("管理主播") { model.page = .anchors }
-                }.bossCard()
-            } else {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 225, maximum: 390), spacing: 14)], alignment: .leading, spacing: 14) {
-                    ForEach(live) { row in
-                        LivePreview(client: client, host: row, status: model.status(of: row.data),
-                                    edit: { model.sheet = .anchor(row.data) }, stop: { stopping = row })
+                summary("待复盘", model.sessions.filter { $0["status"].string == "pending_review" }.count,
+                        .sessions, "pending_review", color: .bossWarning)
+            }.bossCard(padding: 10)
+            if let main = focused, active.count > 1 {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 285, maximum: 425), spacing: 14)],
+                          alignment: .leading, spacing: 14) {
+                    ForEach(active.filter { $0.id != main.id }) { row in
+                        preview(row, focus: { focusedHost = row.id })
                     }
                 }
             }
-            section("最近场次", "查看全部", .sessions)
-            sessionList(Array(model.sessions.prefix(6)).map(MonitorRow.init))
+            if !model.sessions.isEmpty {
+                section("最近场次", "查看全部", .sessions)
+                sessionList(Array(model.sessions.prefix(6)).map(MonitorRow.init))
+            }
         }
-        section("本机环境", "系统设置", .settings)
-        HStack(spacing: 22) {
-            check("FFmpeg", model.health["ffmpeg"].bool && model.health["ffprobe"].bool)
-            check("直播采集", model.health["streamget"].bool)
-            check("MLX 转写", model.health["mlx_whisper"].bool)
-            check("Codex", model.health["codex_login"].bool)
-            Spacer()
-            Text(model.settings["deepseek_enabled"].bool ? "DeepSeek 预筛已开启" : "本机选取证据")
-                .foregroundColor(.bossMuted)
-        }.bossCard()
+        environmentBar
     }
 
-    private func check(_ name: String, _ ok: Bool) -> some View {
-        Label(name, systemImage: ok ? "checkmark.circle.fill" : "exclamationmark.circle")
-            .foregroundColor(ok ? .bossAccent : .bossMuted)
-            .help(ok ? "已就绪" : "请在系统设置检查 \(name)")
+    private func preview(_ row: MonitorRow, focus: (() -> Void)? = nil) -> some View {
+        LivePreview(client: client, host: row, status: model.status(of: row.data),
+                    edit: { model.sheet = .anchor(row.data) }, stop: { stopping = row }, focus: focus)
+    }
+
+    private func standby(firstUse: Bool) -> some View {
+        let enabled = hosts.filter { $0.data["auto_monitor"].bool && !$0.data["room_url"].string.isEmpty }.count
+        let waiting = enabled > 0 ? "等待 \(enabled) 位主播开播" : "暂无监控直播间"
+        let title = model.monitoring ? waiting : "监控已暂停"
+        return HStack(spacing: 20) {
+            VStack(alignment: .leading, spacing: 26) {
+                if firstUse {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("接入第一个")
+                        Text("直播间").foregroundColor(.bossAccent)
+                    }
+                    .font(.system(size: 48, weight: .bold))
+                    .lineLimit(1).minimumScaleFactor(0.72)
+                    .accessibilityElement(children: .combine)
+                } else {
+                    Text(title).font(.system(size: 28, weight: .bold)).lineLimit(1).minimumScaleFactor(0.8)
+                }
+                HStack(spacing: 12) {
+                    if firstUse {
+                        Button { model.sheet = .anchor(nil) } label: {
+                            Label("添加主播", systemImage: "plus")
+                        }.buttonStyle(.borderedProminent)
+                        Button { model.sheet = .video } label: {
+                            Label("导入录像", systemImage: "square.and.arrow.down")
+                        }
+                    } else {
+                        Button("管理主播") { model.page = .anchors }
+                    }
+                }.controlSize(.large)
+            }
+            .padding(.leading, 24).frame(maxWidth: .infinity, alignment: .leading)
+            MonitorSignal(active: firstUse || (model.monitoring && enabled > 0))
+        }.padding(22)
+    }
+
+    private var environmentBar: some View {
+        HStack(spacing: 16) {
+            Button { model.page = .settings } label: {
+                HStack(spacing: 18) {
+                    Text("本机环境").font(.headline)
+                    check("FFmpeg", "film", model.health["ffmpeg"].bool && model.health["ffprobe"].bool)
+                    check("直播采集", "dot.radiowaves.left.and.right", model.health["streamget"].bool)
+                    check("MLX 转写", "waveform", model.health["mlx_whisper"].bool)
+                    check("Codex", "terminal", model.health["codex_login"].bool)
+                    let deepseek = model.settings["deepseek_enabled"].bool
+                    Image(systemName: deepseek ? "cloud" : "desktopcomputer")
+                        .foregroundColor(.bossMuted).help(deepseek ? "DeepSeek 预筛已开启" : "本机选取证据")
+                    Image(systemName: "chevron.right").foregroundColor(.bossMuted)
+                }.contentShape(Rectangle())
+            }.buttonStyle(.plain).help("系统设置")
+            Spacer()
+            Button { model.sheet = .criteria } label: {
+                Label("评估标准", systemImage: "hexagon")
+            }.buttonStyle(.plain).foregroundColor(.bossAccent)
+        }.bossCard(padding: 16)
+    }
+
+    @ViewBuilder private func check(_ name: String, _ icon: String, _ ok: Bool) -> some View {
+        if ok {
+            Image(systemName: icon).foregroundColor(.bossGood)
+                .help("\(name) 已就绪").accessibilityLabel("\(name) 已就绪")
+        } else {
+            Label(name, systemImage: "exclamationmark.triangle.fill").foregroundColor(.bossWarning)
+                .help("请在系统设置检查 \(name)")
+        }
     }
     private func section(_ title: String, _ action: String, _ page: DashboardPage) -> some View {
         HStack {
@@ -221,7 +343,8 @@ struct MonitorWorkspace: View {
             Button(action) { model.filter = ""; model.page = page }.buttonStyle(.link)
         }
     }
-    private func summary(_ name: String, _ count: Int, _ page: DashboardPage, _ key: String = "") -> some View {
+    private func summary(_ name: String, _ count: Int, _ page: DashboardPage, _ key: String = "",
+                         color: Color = .bossInk) -> some View {
         Button {
             model.filter = key
             model.page = page
@@ -229,6 +352,7 @@ struct MonitorWorkspace: View {
             HStack(spacing: 12) {
                 Text(name).foregroundColor(.bossMuted)
                 Text(String(count)).font(.system(size: 24, weight: .semibold, design: .rounded)).monospacedDigit()
+                    .foregroundColor(count > 0 ? color : .bossMuted)
             }.frame(maxWidth: .infinity).padding(.vertical, 6).contentShape(Rectangle())
         }.buttonStyle(.plain)
     }
@@ -315,7 +439,7 @@ struct MonitorWorkspace: View {
                 option(host, "auto_transcribe", "转写")
                 Button("编辑") { model.sheet = .anchor(row) }
             }
-            if !row["error"].string.isEmpty { Text(row["error"].string).foregroundColor(.red) }
+            if !row["error"].string.isEmpty { Text(row["error"].string).foregroundColor(.bossWarning) }
         }.padding(.vertical, 14)
     }
     private func option(_ host: MonitorRow, _ key: String, _ title: String) -> some View {

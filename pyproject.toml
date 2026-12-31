@@ -1,6 +1,6 @@
 [project]
 name = "boss-dashboard"
-version = "0.8.0"
+version = "0.8.1"
 description = "老板看台 Boss Dashboard core service"
 requires-python = ">=3.10"
 dependencies = [

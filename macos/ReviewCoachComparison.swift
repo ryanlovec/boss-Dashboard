@@ -14,8 +14,9 @@ struct CoachStat: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(name).font(.caption).foregroundColor(.bossMuted)
-            Text(value).font(.body.weight(.semibold)).monospacedDigit().textSelection(.enabled)
+            Text(name).foregroundColor(.bossMuted)
+            Text(value).font(.system(size: 17, weight: .semibold, design: .rounded))
+                .monospacedDigit().textSelection(.enabled)
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
 }
@@ -30,31 +31,38 @@ struct CoachComparison: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("#\(line.id)  \(line.stamp)").font(.headline).monospacedDigit()
-                if let end = row["end"].reviewNumber {
-                    Text("– \(ReviewFormat.clock(end))").monospacedDigit().foregroundColor(.bossMuted)
-                }
-                Text(line.label).foregroundColor(.bossAccent)
+                Text("#\(line.id)").foregroundColor(.bossMuted).monospacedDigit()
+                Text(line.label).font(.headline).foregroundColor(.bossAccent)
                 Spacer()
                 if let start {
-                    Button { seek(start) } label: { Label("回看原话", systemImage: "play.circle") }
-                        .buttonStyle(.borderedProminent)
+                    Button { seek(start) } label: { Label(line.stamp, systemImage: "play.fill").monospacedDigit() }
+                        .buttonStyle(.borderedProminent).help("回看原话")
+                        .accessibilityLabel("回看原话 \(line.stamp)")
+                    if let end = row["end"].reviewNumber {
+                        Text("– \(ReviewFormat.clock(end))").monospacedDigit().foregroundColor(.bossMuted)
+                    }
                 }
             }
-            Text(line.quote).font(.title3.weight(.medium)).lineSpacing(3).textSelection(.enabled)
+            Text("“\(line.quote)”").font(.title2.weight(.semibold)).lineSpacing(5).textSelection(.enabled)
             if !row["rewrite"].string.isEmpty {
-                Label("试试这样说", systemImage: "text.bubble").font(.callout.bold()).foregroundColor(.bossAccent)
-                Text(row["rewrite"].string).lineSpacing(3).textSelection(.enabled)
+                Label(row["rewrite"].string, systemImage: "text.bubble.fill")
+                    .font(.title3.weight(.medium)).foregroundColor(.bossAccent).lineSpacing(4).textSelection(.enabled)
+                    .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.bossAccent.opacity(0.09), in: RoundedRectangle(cornerRadius: 9))
+                    .help("建议改写").accessibilityLabel("建议改写 \(row["rewrite"].string)")
             }
             Divider()
             let actions = row["actions"].array.map(\.string)
-            Label(actions.isEmpty ? "本句暂无动作记录" : actions.joined(separator: " · "), systemImage: "figure.stand")
-                .font(.callout).foregroundColor(actions.isEmpty ? .bossMuted : .bossInk)
+            if !actions.isEmpty {
+                Label(actions.joined(separator: " · "), systemImage: "figure.stand")
+            }
             let audio = row["audio"]
-            HStack {
-                CoachStat(name: "估算语速", value: audio["chars_per_minute"].coachValue(" 字/分"))
-                CoachStat(name: "前句间隔", value: audio["pause_before"].coachValue(" 秒"))
-                CoachStat(name: "混音声级", value: audio["rms_dbfs"].coachValue(" dBFS"))
+            if ["chars_per_minute", "pause_before", "rms_dbfs"].contains(where: { audio[$0].reviewNumber != nil }) {
+                HStack {
+                    CoachStat(name: "估算语速", value: audio["chars_per_minute"].coachValue(" 字/分"))
+                    CoachStat(name: "前句间隔", value: audio["pause_before"].coachValue(" 秒"))
+                    CoachStat(name: "混音声级", value: audio["rms_dbfs"].coachValue(" dBFS"))
+                }
             }
         }.bossCard()
         VStack(alignment: .leading, spacing: 12) {
@@ -63,7 +71,7 @@ struct CoachComparison: View {
                 HStack {
                     Text("话术同期").font(.headline)
                     if let shared = row["shared"].reviewNumber, shared > 1 {
-                        Text("\(ReviewFormat.number(shared)) 句共用本时段数据").font(.caption).foregroundColor(.bossMuted)
+                        Text("\(ReviewFormat.number(shared)) 句共用本时段数据").foregroundColor(.bossWarning)
                     }
                 }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 100))], alignment: .leading, spacing: 10) {
@@ -77,18 +85,15 @@ struct CoachComparison: View {
             Text("前后各 \(span) 秒").font(.headline)
             let metrics = row["metrics"].array
             if metrics.isEmpty {
-                Text("缺少配对数据。可切换时间窗口或导入分时经营数据。").foregroundColor(.bossMuted)
+                Text("请切换时间窗口或导入分时数据").foregroundColor(.bossMuted)
             } else {
                 comparison(metrics)
-                Text("点击前后数值，回看前段首个采样点或后段最后一个采样点。")
-                    .font(.caption).foregroundColor(.bossMuted)
             }
             if !row["caution"].string.isEmpty {
-                Label(row["caution"].string, systemImage: "info.circle").foregroundColor(.bossMuted)
-                    .font(.callout).fixedSize(horizontal: false, vertical: true)
+                Label(row["caution"].string, systemImage: "info.circle").foregroundColor(.bossWarning)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            Text("同期变化仅表示关联，不能归为单句贡献。")
-                .font(.caption).foregroundColor(.bossMuted)
+            Text("同期变化仅表示关联，不能归为单句贡献。").foregroundColor(.bossMuted)
         }.bossCard()
     }
 
@@ -96,9 +101,9 @@ struct CoachComparison: View {
         Grid(alignment: .trailing, horizontalSpacing: 9, verticalSpacing: 9) {
             GridRow {
                 Text("指标").gridColumnAlignment(.leading)
-                Text("前 / 后").gridColumnAlignment(.center)
-                Text("说话前")
-                Text("说话后").foregroundColor(.bossAccent)
+                Color.clear.frame(height: 1).gridCellUnsizedAxes(.horizontal)
+                Text("说话前").help("点击数值回到前段首个采样点")
+                Text("说话后").foregroundColor(.bossAccent).help("点击数值回到后段最后一个采样点")
                 Text("变化")
             }.foregroundColor(.bossMuted)
             ForEach(metrics.indices, id: \.self) { i in
@@ -107,14 +112,14 @@ struct CoachComparison: View {
                 GridRow {
                     Text(metric["name"].string)
                     CoachPairBars(before: metric["before"].reviewNumber, after: metric["after"].reviewNumber)
-                        .frame(minWidth: 45, maxWidth: .infinity).frame(height: 17)
+                        .frame(minWidth: 45, maxWidth: .infinity).frame(height: 20)
                     sample(metric["before"], unit: unit, time: metric["first"]).foregroundColor(.bossMuted)
                     sample(metric["after"], unit: unit, time: metric["last"]).foregroundColor(.bossAccent)
                     Text(metric["delta"].coachValue(unit, change: true)).fontWeight(.medium)
                 }
             }
         }
-        .font(.callout).monospacedDigit().lineLimit(1).minimumScaleFactor(0.72)
+        .monospacedDigit().lineLimit(1).minimumScaleFactor(0.72)
     }
 
     @ViewBuilder private func sample(_ value: JSON, unit: String, time: JSON) -> some View {
@@ -130,6 +135,8 @@ struct CoachComparison: View {
 private struct CoachPairBars: View {
     let before: Double?
     let after: Double?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var visible = false
 
     var body: some View {
         Canvas { context, size in
@@ -141,10 +148,14 @@ private struct CoachPairBars: View {
             let origin = -CGFloat(low) * scale
             for (index, value) in [before, after].enumerated() {
                 let width = CGFloat(value) * scale
-                let rect = CGRect(x: origin + min(0, width), y: CGFloat(index) * 10, width: abs(width), height: 7)
-                context.fill(Path(roundedRect: rect, cornerRadius: 2), with: .color(index == 0 ? .bossMuted : .bossAccent))
+                let rect = CGRect(x: origin + min(0, width), y: CGFloat(index) * 11, width: abs(width), height: 8)
+                context.fill(Path(roundedRect: rect, cornerRadius: 4), with: .color(index == 0 ? .bossMuted : .bossAccent))
             }
-        }.accessibilityHidden(true)
+        }
+        .mask(Rectangle().scaleEffect(x: visible || reduceMotion ? 1 : 0, y: 1, anchor: .leading))
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.35), value: visible)
+        .onAppear { visible = true }
+        .accessibilityHidden(true)
     }
 }
 

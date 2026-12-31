@@ -24,10 +24,12 @@ struct ReviewEvidence: View {
                         ReviewCurve(clock: store.playback, series: series)
                     }
                 } else {
-                    Text("导入带时间戳的经营数据后，可在曲线上定位录像。")
-                        .font(.callout).foregroundColor(.bossMuted)
                     if !busy {
-                        Button("导入经营数据…") { Task { await store.chooseSupplement(transcript: false) } }
+                        Button { Task { await store.chooseSupplement(transcript: false) } } label: {
+                            Label("导入分时经营数据", systemImage: "chart.xyaxis.line")
+                        }.help("导入后可点击曲线定位录像")
+                    } else {
+                        Label("暂无数据曲线", systemImage: "chart.xyaxis.line").foregroundColor(.bossMuted)
                     }
                 }
                 if !archive.notes.isEmpty {
@@ -50,16 +52,19 @@ struct ReviewEvidence: View {
                     Text("\(archive.segments.count) 段").foregroundColor(.bossMuted)
                 }
                 if archive.segments.isEmpty {
-                    Text(busy ? "本场材料正在处理中。" : "暂无文字稿，可导入 SRT 或带时间戳的 JSON。")
-                        .foregroundColor(.bossMuted)
-                    if !busy {
-                        Button("导入文字稿…") { Task { await store.chooseSupplement(transcript: true) } }
+                    if busy {
+                        Text("正在处理本场材料").foregroundColor(.bossMuted)
+                    } else {
+                        Button { Task { await store.chooseSupplement(transcript: true) } } label: {
+                            Label("导入文字稿", systemImage: "text.badge.plus")
+                        }.help("支持 SRT 或带时间戳的 JSON")
                     }
                 } else {
                     HStack {
                         TextField("搜索本场原话", text: $store.query).textFieldStyle(.roundedBorder)
                         if !store.query.isEmpty {
-                            Button("清除") { store.query = "" }.buttonStyle(.link)
+                            Button { store.query = "" } label: { Image(systemName: "xmark.circle.fill") }
+                                .buttonStyle(.plain).accessibilityLabel("清除搜索")
                         }
                     }
                     let query = store.query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -79,7 +84,7 @@ struct ReviewEvidence: View {
                         }.labelsHidden().fixedSize()
                     }
                     if !store.analysisError.isEmpty {
-                        Text(store.analysisError).foregroundColor(.red)
+                        Text(store.analysisError).foregroundColor(.bossLive)
                         Button("重新读取") { Task { await store.readAnalysis() } }
                     } else if let analysis = store.analysis {
                         ReviewComparison(clock: store.playback, segments: archive.segments,
@@ -129,17 +134,17 @@ private struct ReviewVideo: View {
                     }.foregroundColor(.bossMuted).frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(Color.bossCanvas)
                 }
-            }.frame(height: 276).clipShape(RoundedRectangle(cornerRadius: 9))
+            }.frame(height: 336).background(Color.black).clipShape(RoundedRectangle(cornerRadius: 9))
             HStack(spacing: 8) {
                 Button { clock.seek(clock.time - 5) } label: { Image(systemName: "gobackward.5") }
                     .keyboardShortcut(.leftArrow, modifiers: .option).help("后退 5 秒")
-                Text(ReviewFormat.clock(clock.time)).foregroundColor(.bossAccent)
+                Text(ReviewFormat.clock(clock.time)).fontWeight(.bold).foregroundColor(.bossAccent)
                 Slider(value: Binding(get: { clock.time }, set: { clock.seek($0) }), in: 0...clock.duration)
-                    .accessibilityLabel("录像时间轴")
+                    .tint(.bossAccent).accessibilityLabel("录像时间轴")
                 Text(ReviewFormat.clock(clock.duration)).foregroundColor(.bossMuted)
                 Button { clock.seek(clock.time + 5) } label: { Image(systemName: "goforward.5") }
                     .keyboardShortcut(.rightArrow, modifiers: .option).help("前进 5 秒")
-            }.buttonStyle(.plain).font(.callout).monospacedDigit()
+            }.buttonStyle(.plain).monospacedDigit()
             if !frames.isEmpty { keyframes }
         }
     }
@@ -154,21 +159,26 @@ private struct ReviewVideo: View {
                         Button {
                             clock.seek(frame.time)
                         } label: {
-                            VStack(spacing: 4) {
+                            ZStack(alignment: .bottom) {
                                 AsyncImage(url: frame.url) { result in
                                     if let image = result.image { image.resizable().scaledToFit() }
                                     else if result.error != nil { Image(systemName: "photo") }
                                     else { ProgressView().controlSize(.small) }
                                 }
-                                .frame(width: 76, height: 62)
+                                .frame(width: 84, height: 76)
                                 .background(Color.bossCanvas, in: RoundedRectangle(cornerRadius: 5))
                                 .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(
                                     active == index ? Color.bossAccent : Color.bossLine,
                                     lineWidth: active == index ? 2 : 1))
-                                Text(ReviewFormat.clock(frame.time)).font(.caption).monospacedDigit()
-                                    .foregroundColor(active == index ? .bossAccent : .bossMuted)
+                                if active == index {
+                                    Text(ReviewFormat.clock(frame.time)).monospacedDigit().foregroundColor(.bossAccent)
+                                        .padding(.horizontal, 6).padding(.vertical, 3)
+                                        .background(.black.opacity(0.82), in: Capsule()).padding(.bottom, 4)
+                                }
                             }
-                        }.buttonStyle(.plain).id(index)
+                        }.buttonStyle(.plain).help(ReviewFormat.clock(frame.time))
+                            .accessibilityLabel("回看关键帧 \(ReviewFormat.clock(frame.time))")
+                            .accessibilityAddTraits(active == index ? .isSelected : []).id(index)
                     }
                 }
             }
@@ -219,8 +229,17 @@ private struct ReviewCurve: View {
                     }
                     var curve = Path()
                     curve.addLines(points)
+                    if let first = points.first, let last = points.last, last.x > first.x {
+                        var area = curve
+                        area.addLine(to: CGPoint(x: last.x, y: size.height))
+                        area.addLine(to: CGPoint(x: first.x, y: size.height))
+                        area.closeSubpath()
+                        context.fill(area, with: .linearGradient(
+                            Gradient(colors: [.bossAccent.opacity(0.34), .bossAccent.opacity(0.02)]),
+                            startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
+                    }
                     context.stroke(curve, with: .color(.bossAccent),
-                                   style: StrokeStyle(lineWidth: 1.8, lineJoin: .round))
+                                   style: StrokeStyle(lineWidth: 2.2, lineJoin: .round))
                     if points.count < 80 {
                         for point in points {
                             let dot = CGRect(x: point.x - 2, y: point.y - 2, width: 4, height: 4)
@@ -228,7 +247,7 @@ private struct ReviewCurve: View {
                         }
                     }
                 }
-                Rectangle().fill(Color.bossInk.opacity(0.5)).frame(width: 1, height: height)
+                Rectangle().fill(Color.bossInk.opacity(0.7)).frame(width: 1, height: height)
                     .offset(x: width * CGFloat(cursor / duration))
                 Color.clear.contentShape(Rectangle())
                     .onContinuousHover { phase in
@@ -241,14 +260,14 @@ private struct ReviewCurve: View {
                     .gesture(DragGesture(minimumDistance: 0).onEnded { value in
                         clock.seek(clock.duration * Double(value.location.x / width))
                     })
-            }.frame(height: 96).clipped()
+            }.frame(height: 106).clipped()
             HStack {
                 Text("最低 \(series.metric.display(series.low))")
                 Spacer()
                 Text("00:00:00 – \(ReviewFormat.clock(clock.duration))")
             }
         }
-        .font(.caption).monospacedDigit().foregroundColor(.bossMuted)
+        .monospacedDigit().foregroundColor(.bossMuted)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(series.metric.label)曲线")
         .accessibilityAdjustableAction { direction in

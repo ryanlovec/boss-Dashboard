@@ -1,0 +1,86 @@
+/* 六维图只在用户换轴时旋转指示扇区，得分和对照线始终固定。 */
+.radar-panel{--axis-color:var(--accent);--ease-out:cubic-bezier(.22,1,.36,1)}
+.radar-plot{min-width:0;background:radial-gradient(ellipse at 50% 54%,#17404a99,transparent 68%),var(--surface)}
+.radar-plot:before{background:radial-gradient(circle,#76a4c72b .8px,transparent 1px) 0 0/17px 17px}
+.radar-plot .radar{max-height:clamp(334px,42vh,430px);margin-block:10px}
+.plot-heading{color:var(--muted)}
+.plot-heading h2{color:var(--fg)}
+.plot-heading small{font-size:13px}
+.plot-heading .skill-score{display:flex;align-items:baseline;gap:6px;color:var(--muted);font-size:14px}
+.skill-score b{color:var(--accent);font-size:32px;line-height:1}
+.radar-beam,.radar-orbit{transform-origin:240px 180px}
+.radar-beam{transform:rotate(var(--angle));transition:transform .38s var(--ease-out)}
+.radar .axis text{font-size:17px;font-weight:550}
+.radar .axis .value{font-size:20px;font-weight:700}
+.radar .axis.active text:not(.value){fill:var(--axis-color)}
+.axis-ring{opacity:0;pointer-events:none;transform-box:fill-box;transform-origin:center}
+.axis:hover .axis-ring,.axis:focus-visible .axis-ring,.axis.active .axis-ring{opacity:.85}
+.axis.active .axis-ring{animation:radar-pulse 2.4s ease-out infinite}
+.radar .rotor{animation-duration:38s}
+.radar-orbit{animation:rotate 12s linear infinite reverse}
+.radar-core,.score-shape{filter:drop-shadow(0 0 6px #55e6cb50)}
+.radar-core{animation:radar-signal 2.6s ease-in-out infinite alternate}
+.previous{display:flex;align-items:center;gap:7px;font-size:13px}
+.previous:before{content:"";width:24px;border-top:2px dashed currentColor}
+.radar-detail{min-width:0;align-items:stretch;gap:12px}
+.radar-detail>.actions{margin:2px 0 0}
+.radar-picks{display:grid;grid-template-columns:1fr 1fr;gap:18px;border-bottom:1px solid var(--line);padding-bottom:12px}
+.radar-picks>div{min-width:0;color:var(--accent)}
+.radar-picks .weak{color:var(--gold)}
+.radar-picks b{display:block;font-weight:500}
+.radar-picks button{display:flex;align-items:baseline;gap:10px;color:var(--fg);font-size:18px;font-weight:600;overflow-wrap:anywhere;text-align:left}
+.radar-picks strong{color:var(--muted);font-size:19px;white-space:nowrap}
+.radar-picks button.active,.radar-picks button:hover,.radar-picks button.active strong{color:inherit}
+.radar-focus{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start;overflow-wrap:anywhere}
+.radar-focus>.btn{justify-self:start}
+.radar-focus .axis-title{justify-content:space-between;animation:review-in .28s var(--ease-out)}
+.axis-title h2{font-size:clamp(22px,2vw,30px)}
+.axis-title b{color:var(--axis-color);font-size:36px;line-height:1.2}
+.radar-focus .bar{margin:0;height:7px}
+.radar-focus .bar i{background:var(--axis-color);transform-origin:left;animation:review-measure .45s var(--ease-out)}
+.radar-focus p{font-size:15px;line-height:1.7;color:var(--body)}
+.radar-focus p.advice{color:var(--fg);font-size:17px;font-weight:600;animation:review-in .32s var(--ease-out)}
+.radar-focus .advice .icon{color:var(--axis-color)}
+.radar-detail details,.radar-detail details p,.report-text .finding details{font-size:13px;color:var(--muted)}
+.radar-detail details p{margin:6px 0}
+.radar-detail summary:hover,.report-text summary:hover{color:var(--accent)}
+.review-bar time,.review-hint{font-size:14px;color:var(--muted)}
+.review-bar .identity{flex-wrap:wrap}
+.review-verdict{display:flex;align-items:center;gap:15px;margin:16px 0;text-align:left;color:var(--accent);width:100%}
+.review-verdict span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:clamp(16px,1.42vw,22px);font-weight:600;color:var(--fg);overflow-wrap:anywhere}
+.review-verdict b{margin-left:auto;white-space:nowrap;font-size:14px}
+.review-verdict:hover span{color:var(--accent)}
+.summary-strip,.commerce .figures{gap:14px 24px}
+.summary-strip small,.commerce .figures small{font-size:13px}
+.summary-strip b,.commerce .figures b{font-size:20px;overflow-wrap:anywhere}
+.summary-strip .key-stat b,.commerce .key-stat b{color:var(--accent)}
+.commerce .section span{color:var(--muted);font-size:13px}
+.commerce .missing{margin-top:14px}
+.frames span{color:var(--fg)}
+#report{scroll-margin-top:16px}
+#report .overview{color:var(--fg);font-size:17px}
+#report .finding details{padding:0;margin:0;border:0}
+#report h3{margin-top:24px;font-size:18px}
+.phrases button,.compare-row button,.compare-row,.audio,.curve-scale{font-size:14px}
+.phrases button.active{animation:review-in .24s cubic-bezier(.22,1,.36,1)}
+.curve-scale{color:var(--muted)}
+.curve svg{animation:review-in .4s cubic-bezier(.22,1,.36,1)}
+#cursor{width:2px;background:var(--accent);box-shadow:0 0 10px #55e6cb69}
+.overlap-note{margin-top:10px;color:var(--muted)}
+.radar-focus p.missing,.missing{color:var(--gold);font-size:14px}
+@keyframes radar-pulse{from{transform:scale(.68);opacity:1}to{transform:scale(1.6);opacity:0}}
+@keyframes radar-signal{from{opacity:.58}to{opacity:1}}
+@keyframes review-in{from{transform:translateY(5px);opacity:.35}}
+@keyframes review-measure{from{transform:scaleX(0)}}
+@media(max-width:720px){
+  .review-verdict{gap:8px}
+  .review-verdict>.icon{display:none}
+  .radar-plot .radar{margin-block:16px 4px}
+  .radar-picks{gap:12px}
+  .radar-picks button,.radar-picks strong{font-size:16px}
+  .radar-focus p.advice{font-size:16px}
+  .review-grid>.surface{min-width:0}
+}
+@media(prefers-reduced-motion:reduce){
+  .radar *,.radar-detail *,.curve svg,.phrases button.active{animation:none!important;transition:none!important}
+}

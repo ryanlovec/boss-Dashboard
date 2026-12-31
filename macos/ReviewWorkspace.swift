@@ -37,18 +37,13 @@ struct ReviewWorkspace: View {
             } else {
                 VStack(spacing: 16) {
                     TeamRadarChart(axes: settings["dimensions"].array, baseline: [], selected: $placeholderAxis)
-                        .frame(width: 380, height: 270)
-                    if settings["dimensions"].array.indices.contains(placeholderAxis) {
-                        Text(settings["dimensions"].array[placeholderAxis]["description"].string)
-                            .foregroundColor(.bossMuted).frame(maxWidth: 460)
-                    }
-                    Text("还没有复盘场次").font(.title3.bold())
-                    Text("录制或导入一场直播后，就能对照录像查看话术、经营数据和六维评估。")
-                        .foregroundColor(.bossMuted)
+                        .frame(width: 490, height: 328)
+                    Text("导入首场直播，开启复盘").font(.title2.bold())
                     HStack {
-                        Button("编辑六维标准", action: editCriteria)
-                        Button("导入录像", action: importVideo).buttonStyle(.borderedProminent)
-                    }
+                        Button(action: editCriteria) { Label("六维标准", systemImage: "slider.horizontal.3") }
+                        Button(action: importVideo) { Label("导入录像", systemImage: "film") }
+                            .buttonStyle(.borderedProminent)
+                    }.controlSize(.large)
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
@@ -232,9 +227,14 @@ private struct ReviewSessionPage: View {
             .frame(minWidth: 145, maxWidth: 290)
             .help(title(session))
             .disabled(store.working)
-            Text(statusLabel).font(.caption.bold())
-                .foregroundColor(phase == "error" ? .orange : .bossAccent)
-                .fixedSize()
+            if phase == "recording" {
+                Label(statusLabel, systemImage: "record.circle.fill").foregroundColor(.bossLive)
+                    .font(.headline).fixedSize()
+            } else {
+                Text(statusLabel).font(.headline)
+                    .foregroundColor(["error", "interrupted"].contains(phase) ? .bossWarning : .bossAccent)
+                    .fixedSize()
+            }
         }
     }
 
@@ -284,23 +284,23 @@ private struct ReviewSessionPage: View {
     @ViewBuilder private var notices: some View {
         let warnings = store.archive?.report["warnings"].array.map(\.reviewText).joined(separator: "。") ?? ""
         let message = session["error"].string.isEmpty ? warnings : session["error"].string
-        if !message.isEmpty { Label(message, systemImage: "exclamationmark.triangle").foregroundColor(.orange) }
+        if !message.isEmpty { Label(message, systemImage: "exclamationmark.triangle").foregroundColor(.bossWarning) }
         if !store.loadError.isEmpty {
             HStack {
-                Text(store.loadError).foregroundColor(.red)
+                Text(store.loadError).foregroundColor(.bossLive)
                 Button("重新读取") { store.revision += 1 }
             }
         }
         if !store.actionError.isEmpty && store.dialog == nil {
             HStack {
-                Text(store.actionError).foregroundColor(.red)
+                Text(store.actionError).foregroundColor(.bossLive)
                 Button("关闭") { store.actionError = "" }
             }
         }
         if !busy && !context.health["codex_login"].bool && store.tab == "六维复盘" {
-            Text(context.health["codex"].bool ? "请使用 ChatGPT 账号登录 Codex CLI，即可进行六维复盘。"
-                 : "请安装并登录 Codex CLI，即可进行六维复盘。")
-                .font(.callout).foregroundColor(.bossMuted)
+            Label(context.health["codex"].bool ? "六维复盘需用 ChatGPT 账号登录 Codex CLI"
+                  : "六维复盘需安装并登录 Codex CLI", systemImage: "person.crop.circle.badge.exclamationmark")
+                .foregroundColor(.bossWarning)
         }
     }
 }

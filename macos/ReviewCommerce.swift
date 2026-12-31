@@ -49,33 +49,32 @@ struct ReviewCommerce: View {
         LazyVStack(alignment: .leading, spacing: 14) {
             syncPanel
             if data.isNull {
-                Text("暂无经营分析。请从上方导入带时间戳的经营数据，或重新复盘已有场次。")
+                Label("请导入分时经营数据或重新复盘", systemImage: "chart.xyaxis.line")
                     .foregroundColor(.bossMuted).frame(maxWidth: .infinity, alignment: .leading).bossCard()
             } else {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("本场漏斗").font(.headline)
+                    Label("本场漏斗", systemImage: "line.3.horizontal.decrease").font(.headline)
+                        .help("仅进场、离场均有数据时计入净增，点击率按配对的商品点击与曝光计算。")
                     ReviewMetricGrid(fields: Self.funnelFields, row: funnel)
-                    Text("净增只统计进场和离场数据齐全的时间点。点击率按配对的商品点击和曝光计算。")
-                        .font(.caption).foregroundColor(.bossMuted)
                 }.bossCard()
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("千川投流").font(.headline)
-                    ReviewMetricGrid(fields: Self.adFields, row: funnel)
                     let points = funnel["matched_points"].reviewNumber.map(ReviewFormat.number) ?? "—"
-                    Text("配对采样点 \(points) 个。投流 ROI = 配对投流支付额 ÷ 配对消耗，消耗为零或数据不足时留空。")
-                        .font(.caption).foregroundColor(.bossMuted)
+                    HStack {
+                        Label("千川投流", systemImage: "chart.bar").font(.headline)
+                        Spacer()
+                        Text("配对采样 \(points) 个").foregroundColor(.bossMuted)
+                    }.help("投流 ROI = 配对投流支付额 ÷ 配对消耗。消耗为零或数据不足时留空。")
+                    ReviewMetricGrid(fields: Self.adFields, row: funnel)
                 }.bossCard()
                 if !products.isEmpty {
                     productTable(products)
                 } else {
-                    Text("导入带商品名称的明细后，可按商品对比曝光、点击和支付。")
-                        .font(.callout).foregroundColor(.bossMuted)
+                    Text("暂无商品明细").foregroundColor(.bossMuted).help("导入带商品名称的明细可查看商品表现")
                 }
                 if !minutes.isEmpty {
                     minuteTable(minutes)
                 } else {
-                    Text("导入分时数据后，可按分钟对照进出人数和主播原话。")
-                        .font(.callout).foregroundColor(.bossMuted)
+                    Text("暂无分时数据").foregroundColor(.bossMuted).help("导入分时数据可按分钟对照原话")
                 }
             }
         }
@@ -95,11 +94,11 @@ struct ReviewCommerce: View {
                     .disabled(!recorded || active.isEmpty || busy || running)
             }
             if session["status"].string == "recording" && !active.isEmpty {
-                Text("正在录制，已绑定的平台将在下播后自动获取经营表。").foregroundColor(.bossMuted)
+                Text("下播后自动获取经营表").foregroundColor(.bossMuted)
             } else if !recorded && session["status"].string != "recording" {
-                Text("本场缺少实录时间，无法自动匹配。可手动导入经营表。").foregroundColor(.bossMuted)
+                Text("缺少实录时间，请手动导入经营表").foregroundColor(.bossWarning)
             } else if active.isEmpty {
-                Text("请先到「系统设置」的「后台取数」中为这位主播绑定平台。")
+                Text("请在「系统设置 → 后台取数」绑定平台")
                     .foregroundColor(.bossMuted)
             } else if results.isEmpty {
                 Text("本场暂无同步记录。已开启 · \(active.map { $0["label"].string }.joined(separator: "、"))")
@@ -131,9 +130,11 @@ struct ReviewCommerce: View {
 
     private func minuteTable(_ rows: [JSON]) -> some View {
         LazyVStack(alignment: .leading, spacing: 12) {
-            Text("每分钟进出与原话").font(.headline)
-            Text("点时间回到该分钟起点，点原话回到发言时刻。同期变化仅表示关联。")
-                .font(.caption).foregroundColor(.bossMuted)
+            HStack {
+                Text("每分钟进出与原话").font(.headline)
+                Spacer()
+                Label("同期变化仅表示关联", systemImage: "info.circle").foregroundColor(.bossMuted)
+            }
             HStack(spacing: 10) {
                 Text("时间").frame(width: 72, alignment: .leading)
                 cells(Self.minuteFields)
@@ -145,6 +146,7 @@ struct ReviewCommerce: View {
                     Group {
                         if let time = row["time"].reviewNumber {
                             Button(ReviewFormat.clock(time)) { seek(time) }.monospacedDigit()
+                                .help("回看该分钟起点")
                         } else { Text("—") }
                     }.frame(width: 72, alignment: .leading)
                     cells(Self.minuteFields, row: row)
@@ -179,9 +181,9 @@ private struct CommerceSyncRow: View {
         case "queued": return ("排队中", .bossMuted)
         case "syncing": return ("同步中", .bossAccent)
         case "retry": return ("等待重试", .bossMuted)
-        case "success": return ("同步成功 · \(result["rows"].int) 行", .bossAccent)
-        case "error": return ("同步失败", .red)
-        case "login_required": return ("需重新登录", .red)
+        case "success": return ("同步成功 · \(result["rows"].int) 行", .bossGood)
+        case "error": return ("同步失败", .bossLive)
+        case "login_required": return ("需重新登录", .bossWarning)
         case "disabled": return ("已停用", .bossMuted)
         default: return ("状态未知", .bossMuted)
         }
@@ -193,7 +195,7 @@ private struct CommerceSyncRow: View {
                 Text(result["label"].string).fontWeight(.medium)
                 Text(status.title).foregroundColor(status.tint)
                 Spacer()
-                Text(ReviewFormat.date(result["updated"].string)).font(.caption).foregroundColor(.bossMuted)
+                Text(ReviewFormat.date(result["updated"].string)).foregroundColor(.bossMuted)
             }
             if !result["message"].string.isEmpty {
                 Text(result["message"].string).font(.callout).foregroundColor(.bossMuted)
