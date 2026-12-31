@@ -296,9 +296,10 @@ export async function review(ctx,id,initial) {
         <input type="file" name="file" required accept="${transcript?'.srt,.json':'.csv,.xlsx,.jsonl'}"></label>
         ${transcript?'':'<label hidden id="offset-label">第一条互动对应的录像秒数（仅 JSONL，可为负数）<input type="number" name="offset" step="any" value="0" min="-604800" max="604800"></label>'}
         <p class="subtle">${transcript?'JSON 需含 segments 数组，每段含 start、end 和 text。':'时间以录像开始为原点，使用秒数或时分秒。支持在线人数、进场人数、评论、商品点击和支付订单等字段。'}</p>
-        ${reviewNotice(ctx.state.settings)}`,'导入',async data=>{
-          await api[key](id,data)
-          await reload()
+        ${reviewNotice(ctx.state.settings)}`,'导入',async (data,form,progress)=>{
+          await api[key](id,data,progress)
+          try { await reload() }
+          catch { return '材料已导入，场次刷新失败，请刷新看台' }
           return '已导入'
         })
       if(!transcript) $('#sheet [name=file]').onchange=e=>{

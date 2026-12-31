@@ -48,12 +48,15 @@ struct ReviewActionSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text(title).font(.title3.bold()).monospacedDigit()
-            fields
+            fields.disabled(store.working)
+            if store.working, case .supplement = dialog {
+                UploadMeter(progress: store.transfer)
+            }
             if !store.actionError.isEmpty {
                 Text(store.actionError).foregroundColor(.red).textSelection(.enabled)
             }
             HStack {
-                if store.working {
+                if store.working, !isSupplement {
                     ProgressView().controlSize(.small)
                     Text("处理中…").foregroundColor(.bossMuted)
                 }
@@ -124,6 +127,11 @@ struct ReviewActionSheet: View {
             Text("将按当前六维标准重新处理本场材料，历史报告会保留。")
             sharingNotice
         }
+    }
+
+    private var isSupplement: Bool {
+        if case .supplement = dialog { return true }
+        return false
     }
 
     private var sharingNotice: some View {

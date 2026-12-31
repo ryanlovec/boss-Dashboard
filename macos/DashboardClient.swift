@@ -19,6 +19,20 @@ struct DashboardFailure: LocalizedError {
     var errorDescription: String? { message }
 }
 
+/// 每次上传只观察自己的 URLSessionTask，连接复用不影响其他文件的进度。
+private final class UploadObserver: NSObject, URLSessionTaskDelegate {
+    let observe: @MainActor @Sendable (Int64, Int64) -> Void
+
+    init(observe: @escaping @MainActor @Sendable (Int64, Int64) -> Void) {
+        self.observe = observe
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64,
+                    totalBytesSent sent: Int64, totalBytesExpectedToSend total: Int64) {
+        DispatchQueue.main.async { [observe] in observe(sent, total) }
+    }
+}
+
 /// 仅连接本次启动的回环地址。界面层只使用本客户端访问看台。
 struct DashboardClient {
     let base: URL
@@ -85,13 +99,19 @@ struct DashboardClient {
         return try decoded(checked(bytes, response))
     }
 
-    @discardableResult func upload(_ path: String, file: URL, fields: [String: String]) async throws -> JSON {
+    @discardableResult func upload(_ path: String, file: URL, fields: [String: String],
+                                   progress: UploadProgress) async throws -> JSON {
         var params = URLComponents()
         params.queryItems = fields.map { URLQueryItem(name: $0.key, value: $0.value) }
             + [URLQueryItem(name: "suffix", value: "." + file.pathExtension.lowercased())]
         let req = request(path + "?" + (params.percentEncodedQuery ?? ""), type: "application/octet-stream")
-        let (bytes, response) = try await Self.network.upload(for: req, fromFile: file)
-        return try decoded(checked(bytes, response))
+        let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+        let observer = await progress.begin(fileSize: Int64(size))
+        let (bytes, response) = try await Self.network.upload(for: req, fromFile: file,
+                                                              delegate: UploadObserver(observe: observer))
+        let result = try decoded(checked(bytes, response))
+        await progress.accept()
+        return result
     }
 
     func download(_ path: String, to destination: URL) async throws {

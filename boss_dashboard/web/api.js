@@ -7,12 +7,8 @@ async function request(url, data, signal) {
   const options = {signal, cache: 'no-store', credentials: 'same-origin', redirect: 'error'}
   if (data !== undefined) {
     options.method = 'POST'
-    options.headers = {'X-Boss': '1'}
-    if (data instanceof FormData) options.body = data
-    else {
-      options.headers['Content-Type'] = 'application/json'
-      options.body = JSON.stringify(data)
-    }
+    options.headers = {'X-Boss': '1', 'Content-Type': 'application/json'}
+    options.body = JSON.stringify(data)
   }
   let response
   try { response = await fetch(url, options) }
@@ -25,6 +21,43 @@ async function request(url, data, signal) {
   return result
 }
 
+function upload(url, data, progress = () => {}) {
+  // 与原生端共用二进制上传接口，进度只计算文件本身，不包含表单边界。
+  const file = data.get('file')
+  if (!file?.size) throw new Error('请选择非空文件')
+  const suffix = file.name.match(/\.[^.]+$/)?.[0].toLowerCase() || ''
+  const params = new URLSearchParams({suffix})
+  for (const field of ['anchor_id','offset']) {
+    if (data.has(field)) params.set(field, data.get(field))
+  }
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', url + '?' + params)
+    xhr.setRequestHeader('X-Boss', '1')
+    xhr.setRequestHeader('Content-Type', 'application/octet-stream')
+    xhr.responseType = 'json'
+    let sent = false
+    xhr.upload.onprogress = event => progress(event.loaded, file.size, 'sending')
+    xhr.upload.onload = () => {
+      sent = true
+      progress(file.size, file.size, 'checking')
+    }
+    xhr.onload = () => {
+      if (xhr.status < 200 || xhr.status >= 300 || !xhr.response) {
+        reject(new Error(xhr.response?.error || '本机服务未能导入文件，请检查文件后重试'))
+        return
+      }
+      progress(file.size, file.size, 'accepted')
+      resolve(xhr.response)
+    }
+    xhr.onerror = xhr.onabort = xhr.ontimeout = () => reject(new Error(sent
+      ? '文件已传完，但未收到确认。请先核对场次档案，避免重复导入。'
+      : '上传中断，请检查本机服务后重试'))
+    progress(0, file.size, 'sending')
+    xhr.send(file)
+  })
+}
+
 export const api = {
   state: () => request('/api/state'),
   monitor: enabled => request('/api/monitor', {enabled}),
@@ -33,12 +66,12 @@ export const api = {
   stop: id => request(anchor(id) + '/stop', {}),
   preview: id => anchor(id) + '/preview?t=' + Date.now(),
   settings: data => request('/api/settings', data),
-  importVideo: data => request('/api/import', data),
+  importVideo: (data, progress) => upload('/api/import', data, progress),
   session: id => request(session(id)),
   analysis: id => request(session(id) + '/analysis'),
   retry: id => request(session(id) + '/retry', {}),
-  metrics: (id, data) => request(session(id) + '/metrics', data),
-  transcript: (id, data) => request(session(id) + '/transcript', data),
+  metrics: (id, data, progress) => upload(session(id) + '/metrics', data, progress),
+  transcript: (id, data, progress) => upload(session(id) + '/transcript', data, progress),
   note: (id, data) => request(session(id) + '/notes', data),
   video: id => session(id) + '/video',
   clip: (id, start, end) => session(id) + '/clip?' + new URLSearchParams({start, end}),

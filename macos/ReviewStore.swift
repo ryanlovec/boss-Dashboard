@@ -96,6 +96,7 @@ final class ReviewStore: ObservableObject {
     let client: DashboardClient
     let id: Int
     let playback = ReviewPlayback()
+    let transfer = UploadProgress()
     @Published private(set) var archive: ReviewArchive?
     @Published private(set) var generation = 0
     @Published private(set) var analysis: [JSON]?
@@ -172,6 +173,7 @@ final class ReviewStore: ObservableObject {
 
     func submit(_ request: ReviewDialog, text: String, offset: Double, start: Double, end: Double) async {
         guard !working else { return }
+        if case .supplement = request { transfer.reset() }
         working = true
         actionError = ""
         defer { working = false }
@@ -184,7 +186,7 @@ final class ReviewStore: ObservableObject {
             case let .supplement(file, transcript):
                 let fields = file.pathExtension.lowercased() == "jsonl" ? ["offset": String(offset)] : [:]
                 let endpoint = transcript ? "/transcript" : "/metrics"
-                _ = try await client.upload(path + endpoint, file: file, fields: fields)
+                _ = try await client.upload(path + endpoint, file: file, fields: fields, progress: transfer)
             case .clip:
                 let endpoint = path + "/clip?start=\(start)&end=\(end)"
                 guard try await save(endpoint, name: "录像片段-场次\(id)-\(Int(start))秒.mp4") != nil else { return }

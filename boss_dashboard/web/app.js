@@ -1,5 +1,5 @@
 import {api} from './api.js'
-import {action, tool, toggle, icon, esc, date, empty, lookup, number, options, $} from './ui.js'
+import {action, tool, toggle, icon, esc, date, empty, lookup, number, options, uploadMeter, $} from './ui.js'
 import {home, anchors, sessions, sessionList, settings, search, environment, reviewNotice} from './views.js'
 import {review} from './review.js'
 import {phones, team} from './panels.js'
@@ -11,6 +11,9 @@ const menu = [
 ]
 const view = $('#view')
 const sheet = $('#sheet')
+const uploading = () => !!$('.upload-meter',sheet)
+const warnOnExit = event => { event.preventDefault(); event.returnValue = true }
+sheet.addEventListener('cancel',event=>{ if (uploading()) event.preventDefault() })
 let state, controller, route, sessionID, context, notification, revision=0
 const title = page => menu.find(item=>item[0]===page)?.[1] || '系统设置'
 const navigate = hash => { if (location.hash === '#'+hash) render(); else location.hash = hash }
@@ -113,6 +116,7 @@ async function reload(full = true) {
 }
 
 function pop(title, body, accept, submit, danger=false) {
+  if (uploading()) return
   if (sheet.open) sheet.close()
   sheet.innerHTML = `<form><div class="dialog-head"><h2 id="sheet-title">${esc(title)}</h2>${tool('close','关闭','close')}</div>
     <div class="dialog-body">${body}<div id="error" role="alert"></div></div>
@@ -120,18 +124,34 @@ function pop(title, body, accept, submit, danger=false) {
   const form = $('form',sheet)
   form.onsubmit = async event => {
     event.preventDefault()
-    if (!submit || form.ariaBusy==='true') return
+    if (!submit || form.ariaBusy==='true' || uploading()) return
     const button = $('button[type=submit]',form)
     button.disabled=true
     button.textContent='正在处理…'
-    form.ariaBusy='true'
+    // 上传进度的实时状态位于表单内，避免父级 aria-busy 延迟读屏播报。
+    if (!form.elements.file) form.ariaBusy='true'
     $('#error',form).textContent=''
+    let meter, locked
     try {
-      const result = await submit(new FormData(form),form)
+      const data = new FormData(form)
+      if (data.has('file')) {
+        const file = data.get('file')
+        if (!file.size) throw new Error('请选择非空文件')
+        meter = uploadMeter(form,file)
+        locked = Array.from(form.elements).filter(control=>!control.disabled)
+        for (const control of locked) control.disabled=true
+        window.addEventListener('beforeunload',warnOnExit)
+      }
+      const result = await submit(data,form,meter?.update)
       if (sheet.contains(form) && sheet.open) sheet.close()
       if (result) toast(result)
     } catch(error) { failure(error) }
     finally {
+      if (meter) {
+        window.removeEventListener('beforeunload',warnOnExit)
+        meter.remove()
+        for (const control of locked) control.disabled=false
+      }
       button.disabled=false
       button.textContent=accept
       form.ariaBusy='false'
@@ -165,22 +185,23 @@ function importVideo() {
     ${options([...state.anchors.map(a=>[a.id,a.name]),['','新建本地主播']],state.anchors[0]?.id)}</select></label>
     <label id="new-anchor" ${state.anchors.length?'hidden':''}>主播名称<input name="name" maxlength="64" placeholder="填写名称" ${state.anchors.length?'':'required'}></label>
     <label>视频文件<input name="file" type="file" required accept="video/*,.ts,.mkv,.flv,.mov,.mp4,.webm,.m4v"></label>
-    ${reviewNotice(state.settings)}`,'导入录像',async (data,form)=>{
+    ${reviewNotice(state.settings)}`,'导入录像',async (data,form,progress)=>{
       if (!data.get('anchor_id')) {
         const name=String(data.get('name')).trim()
         if (!name) throw new Error('请填写主播名称')
         const result = await api.update(null,{name,room_url:'',auto_monitor:false,auto_record:false,auto_transcribe:true})
-        await reload(false)
         const created=result.id
         if (!created) throw new Error('未能关联新主播，请重新选择')
         form.elements.name.required=false
         data.set('anchor_id',created)
         form.elements.anchor_id.add(new Option(name,created,true,true))
         $('#new-anchor').hidden=true
+        await reload(false)
       }
       data.delete('name')
-      const result=await api.importVideo(data)
-      await reload(false)
+      const result=await api.importVideo(data,progress)
+      try { await reload(false) }
+      catch { return '录像已导入，列表刷新失败，请刷新看台' }
       navigate(result.session_id ? 'review/'+result.session_id : 'sessions')
       return '录像已导入'
     })
@@ -214,6 +235,7 @@ function confirmAction(id, remove) {
 }
 
 document.addEventListener('click',async event=>{
+  if (uploading() && event.target.closest('dialog a, dialog button')) return event.preventDefault()
   if (event.target.closest('dialog a[href^="#"]')) sheet.close()
   const button = event.target.closest('[data-do]')
   if (!button) return
@@ -292,7 +314,7 @@ document.addEventListener('error',event=>{
   if(event.target.matches?.('img[data-preview]')) event.target.hidden=true
 },true)
 window.addEventListener('hashchange',()=>{
-  if(sheet.open) sheet.close()
+  if(sheet.open && !uploading()) sheet.close()
   render()
   view.scrollTo(0,0)
 })

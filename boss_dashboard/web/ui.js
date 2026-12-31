@@ -39,6 +39,52 @@ export const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 })[c])
 export const $ = (selector, root = document) => root.querySelector(selector)
+
+function bytes(value) {
+  const units = ['B','KB','MB','GB','TB']
+  let i = 0
+  while (value >= 1000 && i < units.length - 1) { value /= 1000; i++ }
+  return value.toLocaleString('zh-CN', {maximumFractionDigits: i ? 2 : 0}) + ' ' + units[i]
+}
+
+export function uploadMeter(form, file) {
+  const meter = document.createElement('div')
+  meter.className = 'upload-meter'
+  meter.innerHTML = `<div class="upload-summary">
+      <span role="status"></span><small></small><b></b>
+    </div>
+    <div class="upload-track" role="progressbar" aria-label="文件上传进度" aria-valuemin="0" aria-valuemax="100">
+      <i></i><span></span>
+    </div>`
+  $('.form-actions',form).prepend(meter)
+  const status = $('[role=status]',meter)
+  const track = $('.upload-track',meter)
+  const counter = $('small',meter)
+  const percent = $('b',meter)
+  const steps = {
+    preparing: ['upload','准备上传'],
+    sending: ['upload','正在上传'],
+    checking: ['refresh',form.elements.anchor_id ? '正在校验并归档录像' : '正在校验并保存数据'],
+    accepted: ['check','已导入，正在刷新']
+  }
+  function update(loaded, total, phase) {
+    if (phase !== meter.dataset.phase) {
+      const [symbol, label] = steps[phase]
+      meter.dataset.phase = phase
+      status.innerHTML = icon(symbol,16) + label
+    }
+    const ratio = total ? Math.min(loaded / total, 1) : 0
+    const value = Math.floor(ratio * 100)
+    percent.textContent = value + '%'
+    counter.textContent = bytes(loaded) + ' / ' + bytes(total)
+    track.style.setProperty('--uploaded', ratio)
+    track.setAttribute('aria-valuenow', value)
+    track.setAttribute('aria-valuetext', value + '%，已上传 ' + counter.textContent)
+  }
+  update(0, file.size, 'preparing')
+  return {update, remove: () => meter.remove()}
+}
+
 export const number = value => Number.isFinite(value) ? value.toLocaleString('zh-CN', {maximumFractionDigits: 2}) : '—'
 export const date = value => value ? new Date(value).toLocaleString('zh-CN', {
   month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false

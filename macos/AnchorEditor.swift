@@ -170,6 +170,7 @@ struct RecordingImport: View {
     @State private var busy = false
     @State private var failure = ""
     @State private var createdID: Int?
+    @StateObject private var transfer = UploadProgress()
     @State private var knownIDs: Set<Int>?
 
     init(client: DashboardClient, model: Workspace) {
@@ -204,13 +205,13 @@ struct RecordingImport: View {
                 }
                 Text("MP4、MOV、M4V、MKV、FLV、TS、WebM").font(.caption).foregroundColor(.bossMuted)
             }.bossCard(padding: 15)
-            IntakeNotice(settings: model.settings)
+            if busy {
+                UploadMeter(progress: transfer)
+            } else {
+                IntakeNotice(settings: model.settings)
+            }
             if !failure.isEmpty { Text(failure).foregroundColor(.red).textSelection(.enabled) }
             HStack {
-                if busy {
-                    ProgressView().controlSize(.small)
-                    Text("正在导入…").foregroundColor(.bossMuted)
-                }
                 Spacer()
                 Button("取消") { model.sheet = nil }.keyboardShortcut(.cancelAction)
                 Button("导入录像") { Task { await upload() } }
@@ -241,6 +242,7 @@ struct RecordingImport: View {
 
     private func upload() async {
         guard let source = file, !busy else { return }
+        transfer.reset()
         busy = true
         failure = ""
         defer { busy = false }
@@ -252,7 +254,8 @@ struct RecordingImport: View {
                 anchorID = id
                 await model.reload(client)
             }
-            let result = try await client.upload("/api/import", file: source, fields: ["anchor_id": String(anchorID)])
+            let result = try await client.upload("/api/import", file: source,
+                                                 fields: ["anchor_id": String(anchorID)], progress: transfer)
             let id = result["session_id"].int
             guard id > 0 else { throw DashboardFailure("未收到场次编号，请先检查场次档案。") }
             await model.reload(client)
