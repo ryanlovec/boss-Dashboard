@@ -265,13 +265,16 @@ document.addEventListener('submit',async event=>{
   event.preventDefault()
   const data=new FormData(form)
   const fields={}
-  for(const key of ['codex_enabled','images_enabled','full_review']) fields[key]=data.has(key)
+  for(const key of ['codex_enabled','images_enabled','full_review','deepseek_enabled']) fields[key]=data.has(key)
+  if (data.has('deepseek_delete')) fields.deepseek_delete=true
+  else if (data.get('deepseek_key')?.trim()) fields.deepseek_key=data.get('deepseek_key').trim()
   for(const key of ['poll_seconds','dycast_port','frame_interval']) fields[key]=Number(data.get(key))
   if(fields.dycast_port && fields.dycast_port<1024) return toast('Dycast 端口应为 1024 至 65535，填 0 关闭',true)
   const button=$('[type=submit]',form)
   button.disabled=true
   try {
     await api.settings(fields)
+    form.elements.deepseek_key.value=''
     await reload()
     toast('设置已保存')
   } catch(error) { failure(error) }

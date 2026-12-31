@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import threading
-from concurrent.futures import Future
+import os
+import sys
 from pathlib import Path
 
 from aiohttp import web
@@ -15,7 +15,7 @@ from .server import application
 from .service import MonitoringService
 
 
-async def host(root: Path, port: int | None, ready: Future | None = None):
+async def host(root: Path, port: int | None, *, managed: bool = False):
     root.mkdir(parents=True, exist_ok=True)
     lock = FileLock(root / "boss-dashboard.lock")
     try:
@@ -34,12 +34,16 @@ async def host(root: Path, port: int | None, ready: Future | None = None):
             await site.start()
             url = f"http://127.0.0.1:{runner.addresses[0][1]}"
             logging.info("老板看台 %s", url)
-            if ready:
+            if managed:
+                # 原生应用持有写端。正常退出或窗口进程异常终止都会关闭管道，让录制安全收尾。
                 loop = asyncio.get_running_loop()
-                def close():
-                    loop.call_soon_threadsafe(service.stop_event.set)
-                    loop.call_soon_threadsafe(service.wakeup.set)
-                ready.set_result((url, close))
+                def parent_closed():
+                    if not os.read(sys.stdin.fileno(), 1024):
+                        loop.remove_reader(sys.stdin.fileno())
+                        service.stop_event.set()
+                        service.wakeup.set()
+                loop.add_reader(sys.stdin.fileno(), parent_closed)
+                print(f"BOSS_READY {url}", flush=True)
         worker = asyncio.create_task(service.run())
         await asyncio.shield(worker)
     finally:
@@ -57,30 +61,9 @@ async def host(root: Path, port: int | None, ready: Future | None = None):
 
 
 def desktop(root: Path):
-    try:
-        import webview
-    except ImportError:
-        raise RuntimeError("请安装桌面依赖，或使用 boss-dashboard serve 启动浏览器版本") from None
-
-    ready = Future()
-
-    def background():
-        try:
-            asyncio.run(host(root, 0, ready))
-        except BaseException as exc:
-            if not ready.done():
-                ready.set_exception(exc)
-            else:
-                logging.error("监控服务已停止（%s）", type(exc).__name__)
-
-    thread = threading.Thread(target=background, name="boss-local-service")
-    thread.start()
-    url, close = ready.result()
-    try:
-        webview.settings["ALLOW_DOWNLOADS"] = True
-        webview.create_window("老板看台", url=url, width=1400, height=920, min_size=(940, 660),
-                              background_color="#111413")
-        webview.start()
-    finally:
-        close()
-        thread.join()
+    if sys.platform != "darwin":
+        raise RuntimeError("原生桌面端需要 Apple Silicon Mac，其他平台请使用 boss-dashboard serve")
+    script = Path(__file__).resolve().parent.parent / "scripts" / "start-mac.command"
+    if not script.is_file():
+        raise RuntimeError("请在源码仓库运行 zsh scripts/start-mac.command，或直接打开老板看台.app")
+    os.execl("/bin/zsh", "zsh", str(script), "--data", str(root))

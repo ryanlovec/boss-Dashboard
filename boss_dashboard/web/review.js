@@ -85,8 +85,8 @@ function samples(rows,key,duration) {
   return `<div class="curve-scale"><small>最高 ${stat(key,hi)}</small><small>最低 ${stat(key,lo)}</small></div>
   <div class="curve" tabindex="0" aria-label="时间轴，左右方向键移动五秒">
     <svg viewBox="0 0 1000 120" preserveAspectRatio="none" aria-hidden="true">
-      <polyline fill="none" stroke="var(--mint)" stroke-width="1.6" vector-effect="non-scaling-stroke" points="${plotted.map(p=>x(p).toFixed(2)+','+y(p).toFixed(2)).join(' ')}"/>
-      ${plotted.length<80 ? plotted.map(p=>`<circle cx="${x(p)}" cy="${y(p)}" r="3" fill="var(--mint)"/>`).join('') : ''}
+      <polyline fill="none" stroke="var(--accent)" stroke-width="1.6" vector-effect="non-scaling-stroke" points="${plotted.map(p=>x(p).toFixed(2)+','+y(p).toFixed(2)).join(' ')}"/>
+      ${plotted.length<80 ? plotted.map(p=>`<circle cx="${x(p)}" cy="${y(p)}" r="3" fill="var(--accent)"/>`).join('') : ''}
     </svg><i id="cursor"></i><output></output>
   </div><div class="curve-scale"><small>00:00:00</small><small>${clock(duration)}</small></div>`
 }

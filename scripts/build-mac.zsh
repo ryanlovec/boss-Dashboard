@@ -7,7 +7,7 @@ if [[ "$(/usr/bin/uname -s)" != Darwin || "$(/usr/bin/uname -m)" != arm64 ]]; th
     print -u2 "请在 Apple Silicon Mac 上生成应用和磁盘映像。"
     exit 1
 fi
-if ! /usr/bin/xcrun --find clang >/dev/null 2>&1; then
+if ! /usr/bin/xcrun --find swiftc >/dev/null 2>&1; then
     print -u2 "需要 Apple 命令行工具，请运行 xcode-select --install 并完成安装。"
     exit 1
 fi
@@ -17,19 +17,32 @@ build=$(/bin/date '+%Y%m%d-%H%M%S')-$$
 out="$PWD/dist/mac-$build"
 image="$out/安装"
 app="$image/老板看台.app"
+local_mode=0
+if [[ "${1:-}" == --local ]]; then
+    local_mode=1
+    app="$PWD/dist/老板看台.app"
+fi
 contents="$app/Contents"
 resources="$contents/Resources"
-/bin/mkdir -p "$contents/MacOS" "$resources/scripts"
-
-# 只选择运行所需代码与界面文件，不复制工作区、虚拟环境、配置、凭据或用户数据。
-/bin/cp pyproject.toml LICENSE "$resources/"
-/bin/cp scripts/start-mac.command "$resources/scripts/"
-/bin/chmod 755 "$resources/scripts/start-mac.command"
-print -r -- "$build" > "$resources/BUILD_ID"
-for item in boss_dashboard/**/*.py(.N) boss_dashboard/web/**/*.(html|js|css|svg|woff|woff2)(.N); do
-    /bin/mkdir -p "$resources/${item:h}"
-    /bin/cp "$item" "$resources/$item"
-done
+binary="$contents/MacOS/BossDashboard"
+if (( local_mode )) && [[ -x "$binary" && -f "$resources/Ready" ]]; then
+    changed=0
+    for source in macos/*.swift scripts/build-mac.zsh scripts/icon.swift pyproject.toml; do
+        if [[ "$source" -nt "$resources/Ready" ]]; then changed=1; break; fi
+    done
+    if (( ! changed )); then exit 0; fi
+fi
+/bin/mkdir -p "$contents/MacOS" "$resources"
+if (( ! local_mode )); then
+    /bin/mkdir -p "$resources/scripts"
+    /bin/cp pyproject.toml LICENSE "$resources/"
+    /bin/cp scripts/start-mac.command "$resources/scripts/"
+    print -r -- "$build" > "$resources/BUILD_ID"
+    for item in boss_dashboard/**/*.py(.N) boss_dashboard/web/**/*.(html|js|css|svg|woff|woff2)(.N); do
+        /bin/mkdir -p "$resources/${item:h}"
+        /bin/cp "$item" "$resources/$item"
+    done
+fi
 
 cat > "$contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -42,30 +55,23 @@ cat > "$contents/Info.plist" <<PLIST
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>$version</string>
     <key>CFBundleVersion</key><string>$version</string>
+    <key>CFBundleIconFile</key><string>BossDashboard.icns</string>
+    <key>LSMinimumSystemVersion</key><string>13.0</string>
+    <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
+    <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
     <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 PLIST
 
-# 生成原生入口，资源路径随 .app 位置解析，可从访达拖放到任意本地目录。
-/usr/bin/xcrun clang -arch arm64 -Os -x c - -o "$contents/MacOS/BossDashboard" <<'C'
-#include <libgen.h>
-#include <limits.h>
-#include <mach-o/dyld.h>
-#include <stdio.h>
-#include <unistd.h>
-
-int main(void) {
-    char binary[PATH_MAX], script[PATH_MAX];
-    uint32_t size = sizeof binary;
-    if (_NSGetExecutablePath(binary, &size) != 0) return 1;
-    int length = snprintf(script, sizeof script, "%s/../Resources/scripts/start-mac.command",
-                          dirname(binary));
-    if (length < 0 || length >= sizeof script) return 1;
-    execl("/bin/zsh", "zsh", script, (char *)NULL);
-    return 1;
-}
-C
+print "正在编译 Apple Silicon 原生界面…"
+iconset="$PWD/dist/BossDashboard-$build.iconset"
+/usr/bin/xcrun swift scripts/icon.swift "$iconset"
+/usr/bin/iconutil -c icns "$iconset" -o "$resources/BossDashboard.icns"
+/usr/bin/xcrun swiftc -parse-as-library -swift-version 5 -target arm64-apple-macos13.0 \
+    -module-name BossDashboard -O -whole-module-optimization macos/*.swift -o "$binary"
+/usr/bin/touch "$resources/Ready"
 /usr/bin/codesign --force --sign - "$app"
+if (( local_mode )); then exit 0; fi
 /bin/ln -s /Applications "$image/Applications"
 # 目标 Mac 使用自己的 Codex CLI 和 ChatGPT 登录，磁盘映像仅附配置说明。
 /bin/cp MAC.md "$image/启动与复盘.md"

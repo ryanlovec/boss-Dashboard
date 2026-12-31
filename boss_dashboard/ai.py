@@ -101,7 +101,8 @@ def _spread(items: list, count: int) -> list:
     return [items[round(i * (len(items) - 1) / (count - 1))] for i in range(count)]
 
 
-def _sample(segments: list[dict], metrics: list[dict], frames: list[dict], full: bool):
+def timeline(segments: list[dict], metrics: list[dict], frames: list[dict], full: bool):
+    """本地取证和文字预筛共用同一组编号。"""
     lines = sorted((s for s in segments if _number(s.get("start")) and s["start"] >= 0
                     and isinstance(s.get("text"), str) and s["text"].strip()), key=lambda s: s["start"])
     quotes = []
@@ -118,6 +119,23 @@ def _sample(segments: list[dict], metrics: list[dict], frames: list[dict], full:
         quotes = [{"start": t, "text": ""} for t in sorted(points)]
     if not quotes:
         raise ValueError("缺少可引用的时间轴资料，未提交复盘")
+    return quotes, len(lines), chars
+
+
+def _compact_order(size: int, peaks: list[int], candidates: list[int]) -> list[int]:
+    # 优先保留真实指标变化、跨时段候选及其前后句，再用均匀抽样补足。
+    focus = list(dict.fromkeys(_spread(sorted(peaks), 5) + candidates[:5]))
+    neighbors = [i + d for i in focus for d in (-1, 1) if 0 <= i + d < size]
+    indices = range(size)
+    order = (focus + list(_spread(indices, 3)) + neighbors + candidates + peaks
+             + list(_spread(indices, 35)))
+    return list(dict.fromkeys(order))[:35]
+
+
+def _sample(segments: list[dict], metrics: list[dict], frames: list[dict], full: bool,
+            candidates: list[int] | None = None):
+    compact = candidates is not None
+    quotes, total, chars = timeline(segments, metrics, frames, full or compact)
     series = _timelines(metrics)
     times = [q["start"] for q in quotes]
     # 先看各指标变化附近的话术，再均匀覆盖整场，避免只看开场。
@@ -129,8 +147,13 @@ def _sample(segments: list[dict], metrics: list[dict], frames: list[dict], full:
             index = bisect_left(times, t) - 1
             if index >= 0 and t - times[index] <= 60:
                 peaks[index] = None
-    rest = [i for i in range(len(quotes)) if i not in peaks]
-    order = range(len(quotes)) if full else sorted(list(peaks) + _spread(rest, _MAX_QUOTES - len(peaks)))
+    if compact:
+        order = _compact_order(len(quotes), list(peaks), candidates)
+    elif full:
+        order = range(len(quotes))
+    else:
+        rest = [i for i in range(len(quotes)) if i not in peaks]
+        order = sorted(list(peaks) + _spread(rest, _MAX_QUOTES - len(peaks)))
     rows = []
     for index in order:
         quote = quotes[index]
@@ -143,6 +166,15 @@ def _sample(segments: list[dict], metrics: list[dict], frames: list[dict], full:
                             if k in ("chars_per_minute", "pause_before", "rms_dbfs") and _number(v)}
         rows.append(row)
     sizes = {r["ref"]: len(json.dumps(r, ensure_ascii=False).encode()) + 220 for r in rows}
+    if compact:
+        chosen = []
+        budget = _MAX_TEXT_BYTES // 2
+        for row in rows:
+            size = sizes[row["ref"]]
+            if size <= budget:
+                chosen.append(row)
+                budget -= size
+        return [sorted(chosen, key=lambda r: r["ref"])], list(peaks), total, chars
     batches = [[]]
     budget = _MAX_TEXT_BYTES
     for row in rows:
@@ -162,11 +194,11 @@ def _sample(segments: list[dict], metrics: list[dict], frames: list[dict], full:
                 selected[ref] = row
                 budget -= sizes[ref]
         batches = [sorted(selected.values(), key=lambda r: r["ref"])]
-    return batches, list(peaks), len(lines), chars
+    return batches, list(peaks), total, chars
 
 
 def _images(directory: Path, frames: list[dict], rows: list[dict], peaks: list[int],
-            sent: set[float]) -> list[dict]:
+            sent: set[float], limit: int = _MAX_IMAGES) -> list[dict]:
     folder = directory / "frames"
     if folder.is_symlink():
         raise ValueError("无法从外部链接读取直播画面")
@@ -177,7 +209,7 @@ def _images(directory: Path, frames: list[dict], rows: list[dict], peaks: list[i
     for row in _spread(focus, 4) + _spread(rows, 6) + rows:
         middle = bisect_left(times, row["time"])
         for frame in frames[max(0, middle - 1):middle + 1]:
-            if len(images) == _MAX_IMAGES:
+            if len(images) == limit:
                 break
             t = frame["time"]
             if t in sent or t in images or abs(row["time"] - t) > 10:
@@ -242,12 +274,13 @@ def _finding_evidence(row: dict, category: str) -> str:
 
 
 def prepare(folder: Path, segments: list[dict], metrics: list[dict], frames: list[dict],
-            dimensions: list[dict], full: bool) -> dict:
-    batches, peaks, total, chars = _sample(segments, metrics, frames, full)
+            dimensions: list[dict], full: bool, *, candidates: list[int] | None = None) -> dict:
+    batches, peaks, total, chars = _sample(segments, metrics, frames, full, candidates)
+    limit = 6 if candidates is not None else _MAX_IMAGES
     seen = set()
     parts = []
     for rows in batches:
-        images = _images(folder, frames, rows, peaks, seen) if frames else []
+        images = _images(folder, frames, rows, peaks, seen, limit) if frames else []
         if images or any(row["quote"] or row["evidence"] for row in rows):
             parts.append({"samples": rows, "images": images})
     if not parts:
@@ -320,6 +353,8 @@ def combine(plan: dict, reports: list[dict]) -> dict:
     read_chars = sum(len(r["quote"]) for r in covered)
     paired = sum(bool(r["evidence"].keys() - {"动作"}) for r in covered)
     mode = "分段" if plan["full"] else "快速"
+    if plan.get("screening"):
+        mode = plan["screening"] + "Codex 精简"
     frames = sum(part["image_count"] for part in reports)
     coverage = (f"{mode}模式完成 {len(reports)} 批。涉及 {read_lines}/{plan['total']} 条话术，"
                 f"覆盖 {read_chars}/{plan['chars']} 字，{paired} 个片段匹配前后指标，"

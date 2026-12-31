@@ -56,7 +56,36 @@ async def form_data(request):
     return body
 
 
+async def _receive_file(root: Path, kind: str, suffix: str, read_chunk) -> Path:
+    if suffix not in UPLOADS[kind]:
+        raise ValueError("可导入 " + "、".join(sorted(UPLOADS[kind])))
+    file = root / ("source" + suffix)
+    limit = 1024**4 if kind == "import" else 256 * 1024**2
+    with file.open("xb") as target:
+        while chunk := await read_chunk(1024 * 512):
+            if target.tell() + len(chunk) > limit:
+                raise ValueError("导入文件过大，请按场次拆分")
+            await asyncio.to_thread(target.write, chunk)
+    if not file.stat().st_size:
+        raise ValueError("请选择非空文件")
+    return file
+
+
+def _offset(value: str) -> float:
+    offset = float(value or 0)
+    if not -604800 <= offset <= 604800:
+        raise ValueError("偏移秒数不在有效范围")
+    return offset
+
+
 async def read_upload(request, root: Path, kind: str):
+    # 原生 URLSession 从文件直接传输，长录像无需在客户端再拼一份 multipart 文件。
+    if request.content_type == "application/octet-stream":
+        fields = {"offset": _offset(request.query.get("offset", ""))}
+        if kind == "import":
+            fields["anchor_id"] = int(request.query["anchor_id"])
+        suffix = request.query.get("suffix", "").lower()
+        return await _receive_file(root, kind, suffix, request.content.read), fields
     reader = await request.multipart()
     result = {}
     file = None
@@ -64,22 +93,11 @@ async def read_upload(request, root: Path, kind: str):
         if part.name == "anchor_id":
             result[part.name] = int(await part.text())
         elif part.name == "offset":
-            offset = float((await part.text()) or 0)
-            if not -604800 <= offset <= 604800:
-                raise ValueError("偏移秒数不在有效范围")
-            result["offset"] = offset
+            result["offset"] = _offset(await part.text())
         elif part.name == "file" and file is None:
             suffix = Path(part.filename or "").suffix.lower()
-            if suffix not in UPLOADS[kind]:
-                raise ValueError("可导入 " + "、".join(sorted(UPLOADS[kind])))
-            file = root / ("source" + suffix)
-            limit = 1024**4 if kind == "import" else 256 * 1024**2
-            with file.open("xb") as target:
-                while chunk := await part.read_chunk(1024 * 512):
-                    if target.tell() + len(chunk) > limit:
-                        raise ValueError("导入文件过大，请按场次拆分")
-                    await asyncio.to_thread(target.write, chunk)
-    if not file or not file.stat().st_size:
+            file = await _receive_file(root, kind, suffix, part.read_chunk)
+    if not file:
         raise ValueError("请选择非空文件")
     return file, result
 

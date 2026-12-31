@@ -34,7 +34,8 @@ CREATE TABLE IF NOT EXISTS notes (
 CREATE TABLE IF NOT EXISTS preferences (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
 
-DEFAULTS = dict(dimensions=[], codex_enabled=True, images_enabled=True, frame_interval=10,
+DEFAULTS = dict(dimensions=[], codex_enabled=True, deepseek_enabled=False, deepseek_key_set=False,
+                images_enabled=True, frame_interval=10,
                 poll_seconds=20, dycast_port=0, monitoring=True, full_review=False)
 
 

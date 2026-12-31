@@ -7,6 +7,14 @@ export PATH="/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:$PATH"
 unset PYTHONPATH PYTHONHOME
 entry=${0:A}
 resources=${entry:h:h}
+if [[ "${1:-}" != --service ]]; then
+    cd "$resources"
+    /bin/zsh scripts/build-mac.zsh --local
+    exec "$resources/dist/老板看台.app/Contents/MacOS/BossDashboard" "$@"
+fi
+
+# 原生窗口以私有管道读取启动消息；其他日志仅发往标准错误。
+data_dir=$2
 project="$resources"
 if [[ -f "$resources/BUILD_ID" ]]; then
     build=$(<"$resources/BUILD_ID")
@@ -27,18 +35,8 @@ if [[ ! -x "$runner" || ! -x "$venv/bin/python" || ! -f "$marker" ||
     needs_install=1
 fi
 
-# Finder 没有交互式终端。只在安装依赖或需要人工处理时打开 Terminal。
-if [[ "$resources" != "$project" && ! -t 0 ]] &&
-   (( needs_install || ${#missing} )); then
-    exec /usr/bin/open -a Terminal "$entry"
-fi
-if [[ "$(/usr/bin/uname -s)" != Darwin || "$(/usr/bin/uname -m)" != arm64 ]]; then
-    print -u2 "请在 Apple Silicon Mac 的原生终端启动，关闭 Rosetta 模式。"
-    exit 1
-fi
 if (( ${#missing} )); then
-    print -u2 "未找到 ${missing[*]} 命令。"
-    print -u2 "如已安装 Homebrew，可运行 brew install ffmpeg node 后再启动。"
+    print -r -- "BOSS_ERROR 未找到 ${missing[*]}。请先运行 brew install ffmpeg node，再点重新启动。"
     exit 1
 fi
 
@@ -63,11 +61,7 @@ elif [[ "$codex_bin" != /* || ! -f "$codex_bin" || ! -x "$codex_bin" ]]; then
 fi
 
 if (( needs_install )); then
-    print "将在 $venv 安装本项目、桌面界面、直播探测和本地转写依赖。"
-    if [[ -t 0 ]]; then
-        read -r "reply?首次安装或更新需要联网，回车继续，输入 n 退出。 "
-        [[ "$reply" == [nN]* ]] && exit 0
-    fi
+    [[ "${3:-}" == install ]] || exit 78
     if [[ "$project" != "$resources" ]]; then
         /bin/mkdir -p "$project"
         /usr/bin/ditto "$resources/boss_dashboard" "$project/boss_dashboard"
@@ -84,14 +78,17 @@ if (( needs_install )); then
             fi
         done
         if [[ -z "$python_bin" ]]; then
-            print -u2 "请先安装原生 Python 3.10 或更高版本，例如 brew install python@3.12。"
+            print -r -- "BOSS_ERROR 请先安装原生 Python 3.10 或更高版本，例如 brew install python@3.12。"
             exit 1
         fi
         "$python_bin" -m venv "$venv"
     fi
-    "$venv/bin/python" -m pip install -e '.[desktop,stream,transcription]'
+    if ! "$venv/bin/python" -m pip install --no-input -e '.[stream,transcription]' >&2; then
+        print -r -- "BOSS_ERROR 依赖安装未完成，请检查网络、Python 版本和剩余空间，再重试。"
+        exit 1
+    fi
     /usr/bin/touch "$marker"
 fi
 
 cd "$project"
-exec "$runner" desktop
+exec "$runner" --data "$data_dir" desktop-service

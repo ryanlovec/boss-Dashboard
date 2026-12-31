@@ -147,6 +147,8 @@ async def process(db: Database, session_id: int) -> None:
         warnings.append(f"抽帧未完成（{type(exc).__name__}），请检查 FFmpeg 和可用空间")
         frames = []
 
+    # 长录像转写期间可能修改了共享权限或复盘模式，交付材料前重新读取。
+    settings = db.settings()
     axes = dimensions(settings["dimensions"])
     report = await asyncio.to_thread(analytics.local_report, segments, metrics, duration)
     report["radar"] = pending_radar(axes)
@@ -155,8 +157,15 @@ async def process(db: Database, session_id: int) -> None:
     await asyncio.to_thread(publish, folder, report)
     shared = frames if settings["images_enabled"] else []
     try:
-        plan = await asyncio.to_thread(ai.prepare, folder, segments, metrics, shared,
-                                       axes, settings["full_review"])
+        if settings["deepseek_enabled"] and (settings["codex_enabled"] or session["manual_review"]):
+            from . import credentials, deepseek
+            key = await asyncio.to_thread(credentials.read, db.path.parent)
+            plan = await deepseek.prepare(folder, segments, metrics, shared, axes, key)
+            if plan.get("screening_error"):
+                warnings.append(f"DeepSeek 预筛未完成（{plan['screening_error']}），已改用本地抽样")
+        else:
+            plan = await asyncio.to_thread(ai.prepare, folder, segments, metrics, shared,
+                                           axes, settings["full_review"])
     except ValueError as exc:
         warnings.append(str(exc))
         db.update_session(session_id, status="error", error="。".join(warnings))

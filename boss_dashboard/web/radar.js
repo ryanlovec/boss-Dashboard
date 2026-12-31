@@ -29,41 +29,41 @@ function graph(dims, selected, art = false, baseline = []) {
     const d=dims[i]
     const [x,y]=point(i,(i%3===0 ? 151 : 145))
     const align=i%3===0?'middle':i<3?'start':'end'
-    const color=rank(dims,d)==='提升重点'?'var(--gold)':rank(dims,d)==='相对优势'?'var(--lime)':'var(--mint)'
+    const color=rank(dims,d)==='提升重点'?'var(--gold)':rank(dims,d)==='相对优势'?'var(--accent-ink)':'var(--blue)'
     const delta=difference(d,baseline[i])
     const desc = d.name+' '+(measured(d)?number(d.score)+' 分':'待评')
     return `<g class="axis ${i===selected?'active':''}" data-axis="${i}" role="button" tabindex="0" aria-label="${esc(desc)}" aria-pressed="${i===selected}">
       <title>${esc(desc)}</title><path d="M240 180 L${point(i,126)}" stroke="transparent" stroke-width="22"/>
       <rect fill="transparent" width="110" height="50" x="${x-(align==='middle'?55:align==='end'?110:0)}" y="${y-24}"/>
       <text x="${x}" y="${y-3}" text-anchor="${align}">${esc(short(d.name))}</text>
-      <text x="${x}" y="${y+18}" text-anchor="${align}" class="value" fill="${measured(d)?color:'var(--dim)'}">${measured(d)?number(d.score):'待评'}${delta ? `<tspan dx="5" font-size="11" fill="${delta.startsWith('-')?'var(--gold)':'var(--mint)'}">${delta}</tspan>`:''}</text>
-      ${measured(d)?`<circle cx="${point(i,length(d))[0]}" cy="${point(i,length(d))[1]}" r="${i===selected?5:4}" fill="${color}" stroke="#15221e" stroke-width="2"/>`:''}
+      <text x="${x}" y="${y+18}" text-anchor="${align}" class="value" fill="${measured(d)?color:'var(--dim)'}">${measured(d)?number(d.score):'待评'}${delta ? `<tspan dx="5" font-size="11" fill="${delta.startsWith('-')?'var(--gold)':'var(--accent-ink)'}">${delta}</tspan>`:''}</text>
+      ${measured(d)?`<circle cx="${point(i,length(d))[0]}" cy="${point(i,length(d))[1]}" r="${i===selected?5:4}" fill="${color}" stroke="var(--surface)" stroke-width="2"/>`:''}
     </g>`
   }).join('')
   const edge = axes.map(i=>{
     const current=dims[i], next=dims[(i+1)%6]
     if (!measured(current)) return ''
-    if (!measured(next) && !measured(dims[(i+5)%6])) return `<path d="M240,180L${point(i,length(current))}" stroke="var(--mint)" stroke-width="2"/>`
+    if (!measured(next) && !measured(dims[(i+5)%6])) return `<path d="M240,180L${point(i,length(current))}" stroke="var(--accent)" stroke-width="2"/>`
     if (!measured(next)) return ''
-    return `<path d="M${point(i,length(current))}L${point(i+1,length(next))}" stroke="var(--mint)" stroke-width="2"/>`
+    return `<path d="M${point(i,length(current))}L${point(i+1,length(next))}" stroke="var(--accent)" stroke-width="2"/>`
   }).join('')
   return `<svg class="radar ${art?'art':''}" viewBox="0 0 480 360" role="group" aria-label="六维能力图">
     <defs>
       <linearGradient id="metal" x1="10%" x2="93%" y1="30%" y2="80%">
-        <stop stop-color="#ccff73"/><stop offset=".45" stop-color="#98f4ab"/><stop offset="1" stop-color="#4de0c8"/>
+        <stop stop-color="var(--accent-ink)"/><stop offset=".5" stop-color="var(--accent)"/><stop offset="1" stop-color="var(--blue)"/>
       </linearGradient>
       <linearGradient id="fill" x2=".5" y2="1">
-        <stop stop-color="#c4fa68" stop-opacity=".42"/><stop offset="1" stop-color="#5bedd1" stop-opacity=".13"/>
+        <stop stop-color="var(--accent)" stop-opacity=".24"/><stop offset="1" stop-color="var(--blue)" stop-opacity=".08"/>
       </linearGradient>
-      <radialGradient id="beam"><stop stop-color="#bbfb6c" stop-opacity=".05"/><stop offset="1" stop-color="#bbfb6c" stop-opacity=".17"/></radialGradient>
+      <radialGradient id="beam"><stop stop-color="var(--accent)" stop-opacity=".02"/><stop offset="1" stop-color="var(--accent)" stop-opacity=".15"/></radialGradient>
     </defs>
-    <g fill="none" stroke="#a3b9b6" stroke-opacity=".19">
+    <g fill="none" stroke="var(--muted)" stroke-opacity=".23">
       ${[1,2,3,4,5].map(n=>`<polygon points="${hex(n*23.2)}"/>`).join('')}
       ${axes.map(i=>`<path d="M240 180L${point(i,116)}"/>`).join('')}
       <polygon points="${hex(126)}" stroke-dasharray="1.5 5"/>
     </g>
     ${sector}
-    <g fill="none" stroke="#dbe4e7" opacity=".62" stroke-width="1.5" stroke-dasharray="4,4">
+    <g fill="none" stroke="var(--muted)" opacity=".85" stroke-width="1.6" stroke-dasharray="4,4">
       ${baseline.map((d,i)=>{
         if(!measured(d))return ''
         const next=baseline[(i+1)%6]
@@ -72,10 +72,10 @@ function graph(dims, selected, art = false, baseline = []) {
       }).join('')}
     </g>
     <g fill="none" stroke="url(#metal)" stroke-width="2">
-      <polygon points="${hex(126)}" stroke-dasharray="24 78 24" stroke-opacity=".77"/>
+      <polygon points="${hex(126)}" stroke-dasharray="48 78" stroke-dashoffset="24" stroke-opacity=".8"/>
     </g>
-    ${art ? `<g class="rotor">${Array.from({length:26},(_,i)=>`<polygon points="${hex(31+i*3.2)}" fill="none" stroke="url(#metal)" transform="rotate(${i*3.2} 240 180)" opacity="${.24+i/43}" stroke-width="1.25"/>`).join('')}</g>
-        <path d="M235 169l16 11-16 11Z" fill="var(--lime)"/>` :
+    ${art ? `<g class="rotor">${Array.from({length:13},(_,i)=>`<polygon points="${hex(31+i*6.5)}" fill="none" stroke="url(#metal)" transform="rotate(${i*5} 240 180)" opacity="${.25+i/21}" stroke-width="1.4"/>`).join('')}</g>
+        <path d="M235 169l16 11-16 11Z" fill="var(--accent-ink)"/>` :
       full ? `<polygon points="${axes.map(i=>point(i,length(dims[i]))).join(' ')}" stroke="url(#metal)" stroke-width="2.2" fill="url(#fill)" class="score-shape"/>` : edge}
     ${names}
   </svg>`

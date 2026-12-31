@@ -138,6 +138,11 @@ export function settings(s) {
     <label class="setting"><span>自动复盘<small>下播、导入录像或补充材料后，自动生成六维评价和改进建议。开启时也会处理待复盘场次。关闭后仍可手动复盘和提问。</small></span>${toggle('codex_enabled','自动复盘',c.codex_enabled)}</label>
     <label class="setting"><span>允许向 Codex 发送关键帧<small>供镜头表现分析使用。关闭后，抽取的画面只保留在本机。</small></span>${toggle('images_enabled','允许向 Codex 发送关键帧',c.images_enabled)}</label>
     <label class="setting"><span>分段复盘<small>按时段分别分析再汇总，适合长场次。会花费更多时间和 Codex 额度。</small></span>${toggle('full_review','分段复盘',c.full_review)}</label>
+    <h2>DeepSeek 省额度模式</h2>
+    <p class="subtle">可选，DeepSeek Flash 单独计费。自动复盘或手动重新分析时，仅向 DeepSeek 发送转写文字和片段编号。Codex 根据原话、数据和已授权的关键帧完成最终分析。开启后优先使用精简模式，每场交给 Codex 一批。</p>
+    <label class="setting"><span>启用文字预筛<small>关闭后继续使用上方 Codex 复盘设置。</small></span>${toggle('deepseek_enabled','启用 DeepSeek 预筛',c.deepseek_enabled)}</label>
+    <label class="setting"><span>API Key<small>保存在 Mac 钥匙串</small></span><input type="password" autocomplete="new-password" name="deepseek_key" maxlength="512" placeholder="${c.deepseek_key_set ? '已保存，留空不更改' : '粘贴 DeepSeek 密钥'}"></label>
+    ${c.deepseek_key_set?'<label class="inline-check"><input type="checkbox" name="deepseek_delete"> 保存时删除密钥并关闭预筛</label>':''}
     <div class="form-actions"><button class="btn primary" type="submit">保存设置</button></div>
   </form><section id="environment" aria-live="polite">${environment(s.health)}</section></div>`
 }

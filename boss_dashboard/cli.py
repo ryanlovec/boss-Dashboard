@@ -65,6 +65,7 @@ def main() -> None:
     sub.add_parser("list-anchors")
     sub.add_parser("run")
     sub.add_parser("desktop")
+    sub.add_parser("desktop-service", help="由原生桌面端管理的本机服务")
     sub.add_parser("serve").add_argument("--port", type=int, default=8765)
     sub.add_parser("sessions")
     sub.add_parser("probe").add_argument("room_url")
@@ -88,6 +89,8 @@ def main() -> None:
             print(json.dumps(_codex(root, args), ensure_ascii=False, separators=(",", ":")))
         elif args.command == "desktop":
             desktop(root)
+        elif args.command == "desktop-service":
+            asyncio.run(host(root, 0, managed=True))
         elif args.command in ("serve", "run"):
             asyncio.run(host(root, getattr(args, "port", None)))
         elif args.command == "probe":
@@ -112,6 +115,8 @@ def main() -> None:
     except KeyboardInterrupt:
         pass
     except (OSError, RuntimeError, ValueError) as exc:
+        if args.command == "desktop-service" and isinstance(exc, RuntimeError):
+            print(f"BOSS_ERROR {exc}", flush=True)
         parser.exit(1, f"{exc}\n")
 
 

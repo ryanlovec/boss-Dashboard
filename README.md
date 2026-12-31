@@ -2,11 +2,11 @@
 
 给直播团队负责人的本地看台。在一台 Apple Silicon Mac 上监控多个直播间，录制并转写下播录像，关联关键画面、话术和经营数据。在复盘页点选六边形的一项，查看评分理由、对应的录像时间和改进建议。
 
-当前是 0.3 源码交付版。下播复盘和老板问答只使用本机 Codex CLI 的 ChatGPT 登录，无需另配付费 API。Mac 桌面、真机和在线服务的验证范围见 [STATUS.md](STATUS.md)。
+0.4 提供 Apple Silicon 原生桌面端，使用 SwiftUI、AppKit 和 AVKit，默认浅色。视频处理和数据归档继续由本机 Python 服务完成。Codex 通过本机 ChatGPT 登录执行最终复盘和老板问答。可选用单独计费的 DeepSeek 预筛文字稿，默认关闭。当前交付源码，验证范围见 [STATUS.md](STATUS.md)。
 
 ## 在 Mac 上打开
 
-已拉取本仓库时，进入仓库目录执行以下命令。首次使用请准备原生 Python 3.12、FFmpeg 和 Node.js。
+已拉取本仓库时，进入仓库目录执行以下命令。需要 macOS 13 或更新版本及 Apple 命令行工具。如未安装，先运行 `xcode-select --install` 并等待完成。
 
 ```zsh
 git pull --ff-only origin main
@@ -17,9 +17,9 @@ codex login status
 zsh scripts/start-mac.command
 ```
 
-如果已经安装这些依赖，跳过 brew 命令。首次运行会创建项目独立环境。可选的本机应用和 DMG 打包步骤见 [MAC.md](MAC.md)。
+如果已经安装这些依赖，跳过 brew 命令。首次运行会编译 `dist/老板看台.app`，在原生窗口点击“安装并启动”创建独立环境。可选的本机应用和 DMG 打包步骤见 [MAC.md](MAC.md)。
 
-桌面窗口与监控服务一起启动，退出窗口会停止本次录制并在下次启动时恢复待处理任务。持续监控期间保持电脑运行和联网。也可以用下列命令选择浏览器界面或后台模式，同一数据目录一次运行一个实例。
+关闭窗口后继续监控，点击 Dock 图标可重新打开。按 ⌘Q 退出应用并结束本次录制。再次启动时恢复待处理任务。持续监控期间保持电脑运行和联网。也可以用下列命令选择浏览器界面或后台模式，同一数据目录一次运行一个实例。
 
 ```zsh
 .venv/bin/boss-dashboard serve
@@ -37,6 +37,17 @@ zsh scripts/start-mac.command
 5. **回看证据**。点击评分维度、文字或图表跳转视频。可搜索话术、选择前后时间窗口、添加批注、导出片段和报告。HTML 可打印成 PDF，另支持 Word、Markdown、JSON、TXT 和 SRT。
 6. **跨场次判断**。查看团队对比、话术库和老板助手。助手引用最近的已归档材料，受输入量限制，不能替代全部历史数据查询。
 
+## 本机抽帧和可选的 DeepSeek 预筛
+
+FFmpeg 在本机抽帧。默认间隔 10 秒，场景变化时补帧，关键事件前后 30 秒每秒取一帧，再用 Pillow 去除相似画面。抽帧和 MLX Whisper 转写都不消耗 Codex 额度。
+
+在“系统设置 → DeepSeek Flash”填写自己的 API 密钥，开启“文字预筛”并保存。密钥由 macOS 钥匙串按本机数据目录保存，可以单独删除。仅保存密钥不会开启预筛。[DeepSeek API](https://api-docs.deepseek.com/zh-cn/) 单独[计费](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/)，请仅处理有权分享的转写内容，包括文字里可能出现的个人信息。
+
+- 开启后，在下一次自动生成材料或手动重新分析时生效，优先于“分段复盘”。关闭自动复盘时不会自动调用 DeepSeek。已生成的待复盘材料保持原样。
+- 每次生成材料按时段向 DeepSeek Flash 提交至多 3 批字幕和编号。只采纳有效的候选编号。关键帧、经营指标和音视频文件不会发送给 DeepSeek。
+- 本地补充指标波动附近的原话和上下文，交给 Codex 一批至多 35 条话术与 6 张获准共享的关键帧。最终评分、动作分析和复盘建议由 Codex 完成。精简模式可能遗漏细节，报告标注实际覆盖范围。
+- 如果 DeepSeek 暂不可用，使用本地精简抽样。Codex 重试复用已保存的材料。手动重新分析、补充资料等重新生成材料的操作可能再次产生预筛费用。
+
 ## 六维能力
 
 默认评估引流、留人、互动、转化、话术和镜头表现。可在设置或复盘工作台逐一修改名称和评判标准。保存后对新场生效，旧场可手动重新分析。恢复默认不会删除历史报告。
@@ -45,7 +56,9 @@ zsh scripts/start-mac.command
 
 快速模式每次选择至多 160 条话术样本与 12 张图。完整分段模式会按文字量拆成多批，每批最多 12 张图，已提交的批次在本地保留，重启后可从未完成的批次继续。六维图按有据片段等权汇总。报告说明覆盖范围，图片采样可能遗漏连续动作。
 
-**使用边界**  本地看台通过 Codex 联网分析，使用现有 ChatGPT 套餐或工作区的 Codex 额度。新配置默认允许发送选取的关键帧，也会提交话术、时间、统计证据、音频特征和自定义维度。可以在设置中关闭图片。老板问答会交给 Codex 问题及近期报告摘录。请只处理已获授权的内容。Codex 自行管理登录凭据。看台不会读取或删除旧版保存在系统钥匙串的 API 密钥，也不会切换到独立计费的推理接口。
+## 凭据与数据发送范围
+
+本地看台通过 Codex 联网分析，使用现有 ChatGPT 套餐或工作区的 Codex 额度。新配置默认允许发送选取的关键帧，也会提交话术、时间、统计证据、音频特征和自定义维度。可以在设置中关闭图片。老板问答会交给 Codex 问题及近期报告摘录。请只处理已获授权的内容。Codex 自行管理登录凭据。看台不会读取或删除旧版的 OpenAI API 密钥，不会调用独立计费的 OpenAI API。
 
 ## 直接从 Codex 调用
 
@@ -99,5 +112,7 @@ CSV 使用 UTF-8 第一行列名，XLSX 读取活动表。时间为相对录像�
 - `streamcap_adapter.py`、`recorder.py`、`transcriber.py` 负责获取流、录制和本地转写。
 - `codex_client.py` 负责确认登录与非交互运行。`codex_bridge.py` 和 `codex_tools.py` 连接本地批次协议及 MCP。
 - `review.py`、`analytics.py`、`vision.py`、`voice.py`、`ai.py` 负责复盘及证据。
-- `dashboard.py` 提供看台业务接口，`server.py` 提供回环 HTTP 服务，`web/` 是本地界面，`runtime.py` 连接桌面窗口。
+- `dashboard.py` 提供看台业务接口，`server.py` 提供回环 HTTP 服务，`runtime.py` 管理本机服务生命周期。
+- `macos/` 是原生桌面端，`boss_dashboard/web/` 是浏览器备用界面。
+- `deepseek.py` 负责可选的文字预筛，`credentials.py` 负责钥匙串。
 - `dycast.py`、`iphone.py` 和 `exports.py` 负责外部接入和导出。

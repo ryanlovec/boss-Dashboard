@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from uuid import uuid4
 
-from . import analytics, codex_client, review
+from . import analytics, codex_client, credentials, review
 from .db import Database
 from .dycast import read_jsonl
 from .models import Anchor
@@ -151,13 +151,24 @@ class Dashboard:
                 values[key] = v
         if "dimensions" in data:
             values["dimensions"] = review.dimensions(data["dimensions"])
-        for key in ("codex_enabled", "images_enabled", "monitoring", "full_review"):
+        for key in ("codex_enabled", "images_enabled", "monitoring", "full_review", "deepseek_enabled"):
             if key in data:
                 if type(data[key]) is not bool:
                     raise ValueError("开关必须为布尔值")
                 values[key] = data[key]
-        if data.keys() - values.keys():
+        if data.keys() - values.keys() - {"deepseek_key", "deepseek_delete"}:
             raise ValueError("设置中包含不支持的字段，请刷新页面")
+        key = data.get("deepseek_key", "")
+        remove = data.get("deepseek_delete", False)
+        if not isinstance(key, str) or type(remove) is not bool:
+            raise ValueError("DeepSeek 配置格式错误")
+        if remove:
+            values["deepseek_enabled"] = False
+        if key.strip() or remove:
+            await asyncio.to_thread(credentials.change, self.db.path.parent, key.strip(), remove)
+            values["deepseek_key_set"] = not remove
+        if values.get("deepseek_enabled") and not values.get("deepseek_key_set", old["deepseek_key_set"]):
+            raise ValueError("请先填写 DeepSeek API Key 或关闭预筛")
         self.db.configure(**values)
         if values.get("codex_enabled") and not old["codex_enabled"]:
             with self.db.connection:

@@ -69,6 +69,7 @@ export const sessionBusy = code => ['recording','queued','processing','reviewing
 export const codexReady = h => h.codex && h.codex_login
 export const codexAccess = h => !h.codex ? '请先安装 Codex CLI' : '请用 ChatGPT 账号登录 Codex CLI'
 export const sharedMaterials = c => '话术、时间码、统计数据、音频特征和六维标准' + (c.images_enabled ? '，以及抽取的关键帧' : '')
+  + (c.deepseek_enabled ? '。DeepSeek 也会接收转写文字和片段编号，单独计费' : '')
 export const anchorStatus = (state, a) => !a.room_url ? 'local' :
   !a.auto_monitor || !state.monitoring ? 'paused' : a.monitor_status || 'unknown'
 export const metrics = {

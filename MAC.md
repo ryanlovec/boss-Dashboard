@@ -1,5 +1,7 @@
 # 在 Apple Silicon Mac 上启动老板看台
 
+默认打开 SwiftUI + AppKit 原生浅色窗口，使用 AVKit 播放录像。要求 Apple Silicon 和 macOS 13 以上（含 13）。从源码运行前需安装 Apple 命令行工具。若没有，请先运行 `xcode-select --install` 并等待安装完成。
+
 下播自动复盘使用**这台 Mac 当前用户的 Codex CLI 和 ChatGPT 登录**。已有登录可直接复用，换机无需拷贝凭据。录制、转写和本地统计可以独立运行。启动、打包和自动复盘尚未在 Mac 实机验证。
 
 ## 准备这台 Mac
@@ -19,14 +21,22 @@ brew install python@3.12 ffmpeg node
 
 ## 从源码启动
 
-已有仓库时，进入仓库根目录，先退出旧版看台，再更新并启动。
+已有仓库时，进入仓库根目录，按 ⌘Q 退出旧版看台，再更新并启动。
 
 ```zsh
 git pull --ff-only origin main
 zsh scripts/start-mac.command
 ```
 
-首次安装按回车继续。脚本在项目的 `.venv` 中联网执行 `python -m pip install -e '.[desktop,stream,transcription]'`，成功后启动 `boss-dashboard desktop`。再次运行同一脚本会复用环境。首次使用 [MLX Whisper](https://pypi.org/project/mlx-whisper/) 时，未缓存的模型需要下载。
+首次启动会编译 `dist/老板看台.app`。在原生窗口点击“安装并启动”，程序会在项目的 `.venv` 中联网安装 `.[stream,transcription]`。首次使用 [MLX Whisper](https://pypi.org/project/mlx-whisper/) 时，未缓存的模型需要下载。源码版依赖仓库目录，更新后请再次运行启动脚本。要把应用移到“应用程序”，请使用下方打包方式。
+
+关闭窗口后继续监控和录制。点 Dock 图标或按 ⌘1 重新打开。按 ⌘N 添加主播、⌘O 导入录像、⌘, 打开设置，按 ⌘Q 结束录制并退出。应用启动时只连接本次创建的本机回环服务。
+
+### 可选的省额度模式
+
+在“系统设置 → DeepSeek Flash”粘贴本机使用者自己的 API 密钥，打开“文字预筛”并保存。密钥写入 macOS 钥匙串。默认关闭。[DeepSeek 单独计费](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/)，仅接收字幕与编号，Codex 负责最终图文分析。抽帧由本机 FFmpeg 完成。材料上限与重试规则见 [README.md](README.md)。
+
+### 启动方式
 
 已安装依赖后也可以从终端指定数据目录，或启动浏览器版。
 
@@ -45,7 +55,7 @@ zsh scripts/start-mac.command
 codex mcp add boss_dashboard -- "$PWD/.venv/bin/boss-dashboard" --data "$HOME/老板看台" mcp
 ```
 
-注册后在新的 Codex 会话使用 `boss_dashboard`。可先请它查看待复盘场次。关闭自动复盘后，新的本地档案仍会进入待复盘列表，便于对话手动接管。下播后自动处理需要保持看台窗口或后台服务运行。
+注册后在新的 Codex 会话使用 `boss_dashboard`。可先请它查看待复盘场次。关闭自动复盘后，新的本地档案仍会进入待复盘列表，便于对话手动接管。下播后自动处理需要保持看台应用或后台服务运行。
 
 ## 终端已登录，访达启动却找不到 Codex
 
@@ -75,6 +85,6 @@ zsh scripts/build-mac.zsh
 
 脚本在 `dist/mac-构建编号/` 生成 `安装/老板看台.app` 和 `老板看台.dmg`。DMG 附带《启动与复盘》说明。应用包只含运行代码、静态界面、许可和启动器，不包含 Codex、登录凭据、转写模型或用户数据。打开 DMG，把应用拖到「应用程序」，推出磁盘映像，再从本地打开应用。源码更新后需重新打包才能更新已安装的应用。
 
-首次运行会打开终端请求安装确认。程序会从应用资源复制代码到 `~/Library/Application Support/Boss Dashboard/runtime/构建编号/`，在此创建独立的 `.venv`。后续从访达打开同一构建时直接启动。更新构建会使用新的运行目录，原有直播档案仍留在数据目录。若终端正在承载程序，请先正常退出应用再关闭终端。
+首次运行会在原生窗口请求安装确认。程序会从应用资源复制代码到 `~/Library/Application Support/Boss Dashboard/runtime/构建编号/`，在此创建独立的 `.venv`。后续从访达打开同一构建时直接启动。更新构建会使用新的运行目录，原有直播档案仍留在数据目录。
 
 应用仅作本机临时签名，未用 Developer ID 签名或经过 Apple 公证。跨设备分发前请按 [Apple 的分发说明](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution) 完成签名与公证。遇到系统阻止时先核对来源，可按上面的源码方式启动。
