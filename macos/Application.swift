@@ -112,7 +112,7 @@ final class LocalService: ObservableObject {
         control = nil
         client = nil
         if stopping {
-            NSApp.reply(toApplicationShouldTerminate: true)
+            NSApp.terminate(nil)
             return
         }
         installNeeded = status == 78
@@ -129,7 +129,9 @@ final class LocalService: ObservableObject {
             message = "正在结束录制并保存进度…"
             try? control?.fileHandleForWriting.close()
         }
-        return .terminateLater
+        // 从信号或升级回调发起退出时，避免 AppKit 的嵌套事件循环阻塞主队列。
+        // 先让服务完成收尾，再由 ended 重新请求退出，此时 child 已为空。
+        return .terminateCancel
     }
 }
 

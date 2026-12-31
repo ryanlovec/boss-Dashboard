@@ -67,6 +67,7 @@ struct PhoneWorkspace: View {
     @State private var refresh = 0
     @State private var failure = ""
     @State private var sending = false
+    @State private var showingCodexLink = false
 
     var body: some View {
         VStack(spacing: 15) {
@@ -76,6 +77,7 @@ struct PhoneWorkspace: View {
                     Text("\(devices.filter(\.connected).count) 台设备在线").foregroundColor(.bossMuted)
                 }
                 Spacer()
+                Button { showingCodexLink = true } label: { Label("连接 Codex", systemImage: "link") }
                 Button { refresh += 1 } label: { Label("刷新设备", systemImage: "arrow.clockwise") }
                     .disabled(refreshing || sending)
             }
@@ -107,6 +109,9 @@ struct PhoneWorkspace: View {
         }
         .padding(22)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .sheet(isPresented: $showingCodexLink) {
+            PhoneCodexLink(client: client)
+        }
         .task(id: refresh) {
             refreshing = true
             defer { if !Task.isCancelled { refreshing = false } }

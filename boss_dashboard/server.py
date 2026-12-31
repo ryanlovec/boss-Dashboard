@@ -14,6 +14,7 @@ from aiohttp import web
 from . import analytics, review
 from .dashboard import Dashboard
 from .iphone import IPhoneClient, IPhoneError
+from .phone_link import PhoneLink
 
 STATIC = Path(__file__).parent / "web"
 UPLOADS = {"import": {".mp4", ".mov", ".m4v", ".mkv", ".flv", ".ts", ".webm"},
@@ -106,6 +107,7 @@ class Routes:
     def __init__(self, dashboard: Dashboard):
         self.board = dashboard
         self.phones = IPhoneClient()
+        self.link = PhoneLink(self.phones)
         self.preview_cache = {}
         self.preview_slots = asyncio.Semaphore(2)
 
@@ -239,6 +241,15 @@ class Routes:
                 dest.replace(output)
         return web.FileResponse(output, headers={"Content-Disposition": f'attachment; filename="{output.name}"'})
 
+    async def phone_link(self, request):
+        action = "status"
+        if request.method == "POST":
+            body = await form_data(request)
+            if set(body) != {"action"} or body["action"] not in ("connect", "disconnect", "open"):
+                raise ValueError("不支持的手机连接操作")
+            action = body["action"]
+        return web.json_response(await self.link.run(action))
+
     async def phone(self, request):
         device = request.match_info["device"]
         if request.method == "GET":
@@ -277,6 +288,8 @@ def application(board: Dashboard) -> web.Application:
         web.post(sid + "/{action:retry|notes|sync}", r.archive),
         web.get(sid + r"/frames/{file:(?:frame|sheet)-[0-9]+\.jpg}", r.archive),
         web.get(sid + "/export/{format:json|md|html|pdf|docx|txt|srt}", r.archive),
+        web.get("/api/iphone-link", r.phone_link),
+        web.post("/api/iphone-link", r.phone_link),
         web.get("/api/phones/{device}/screen", r.phone),
         web.post("/api/phones/{device}/control", r.phone),
         web.get("/", r.static), web.get(r"/{file:[a-zA-Z0-9_.-]+}", r.static),

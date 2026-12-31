@@ -18,13 +18,17 @@ class IPhoneClient:
     def __init__(self, base_url: str | None = None):
         self.base_url = base_url or os.environ.get("BOSS_DASHBOARD_IPHONE_URL", "http://127.0.0.1:7390")
 
-    async def _request(self, path: str, *, device: str | None = None,
-                       body: dict | None = None) -> dict | bytes:
+    @property
+    def port(self) -> int:
         # 仅在调用手机功能时校验配置，避免可选模块配置错误阻断主服务启动。
         match = re.fullmatch(r"http://(?:127\.0\.0\.1|localhost):([0-9]{1,5})/?", self.base_url)
         if not match or not 1 <= int(match[1]) <= 65535:
             raise IPhoneError("iPhone Use 地址必须是 http://127.0.0.1:端口")
-        url = f"http://127.0.0.1:{int(match[1])}{path}"
+        return int(match[1])
+
+    async def _request(self, path: str, *, device: str | None = None,
+                       body: dict | None = None) -> dict | bytes:
+        url = f"http://127.0.0.1:{self.port}{path}"
         try:
             async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15)) as session:
                 async with session.request(
