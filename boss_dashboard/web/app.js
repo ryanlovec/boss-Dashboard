@@ -4,6 +4,7 @@ import {home, anchors, sessions, sessionList, settings, search, environment, rev
 import {review} from './review.js'
 import {phones, team} from './panels.js'
 import {drawWave, dimensionEditor} from './radar.js'
+import {portalSettings} from './portals.js'
 
 const menu = [
   ['home','直播总览'],['anchors','主播管理'],['sessions','场次档案'],['phones','手机控制'],
@@ -63,7 +64,10 @@ function render() {
   switch (route) {
     case 'anchors': view.innerHTML = anchors(state); break
     case 'sessions': view.innerHTML = sessions(state, id==='recording'); filter(); break
-    case 'settings': view.innerHTML = settings(state); break
+    case 'settings':
+      view.innerHTML = settings(state)
+      portalSettings(context, id)
+      break
     case 'review': review(context,sessionID, Number(second)||0).catch(e=>pageError(e,signal)); break
     case 'phones': phones(context).catch(e=>pageError(e,signal)); break
     case 'library':
@@ -92,7 +96,7 @@ async function reload(full = true) {
   if (route==='settings') {
     const keys=['codex','codex_login','codex_message','dycast','dycast_error']
     if (keys.some(k=>previous.health[k]!==state.health[k])) $('#environment').innerHTML=environment(state.health)
-    return
+    return context.update(state)
   }
   if (context.update) return context.update(state)
   if (route==='sessions') {

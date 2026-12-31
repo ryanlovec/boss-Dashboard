@@ -2,6 +2,10 @@ import SwiftUI
 
 struct ReviewCommerce: View {
     let data: JSON
+    let session: JSON
+    let portals: [JSON]
+    let busy: Bool
+    let resync: () -> Void
     let seek: (Double) -> Void
 
     private static let funnelFields = [
@@ -43,6 +47,7 @@ struct ReviewCommerce: View {
         let products = data["products"].array
         let minutes = data["minutes"].array
         LazyVStack(alignment: .leading, spacing: 14) {
+            syncPanel
             if data.isNull {
                 Text("暂无经营分析。请从上方导入带时间戳的经营数据，或重新复盘已有场次。")
                     .foregroundColor(.bossMuted).frame(maxWidth: .infinity, alignment: .leading).bossCard()
@@ -74,6 +79,37 @@ struct ReviewCommerce: View {
                 }
             }
         }
+    }
+
+    private var syncPanel: some View {
+        let results = session["sync"].array
+        let recorded = session["recorded"].bool
+        let active = portals.filter { $0["enabled"].bool }
+        let running = results.contains { ["queued", "syncing"].contains($0["state"].string) }
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Label("后台取数", systemImage: "arrow.down.doc").font(.headline)
+                Spacer()
+                if running { ProgressView().controlSize(.small) }
+                Button("重新同步", action: resync)
+                    .disabled(!recorded || active.isEmpty || busy || running)
+            }
+            if session["status"].string == "recording" && !active.isEmpty {
+                Text("正在录制，已绑定的平台将在下播后自动获取经营表。").foregroundColor(.bossMuted)
+            } else if !recorded && session["status"].string != "recording" {
+                Text("本场缺少实录时间，无法自动匹配。可手动导入经营表。").foregroundColor(.bossMuted)
+            } else if active.isEmpty {
+                Text("请先到「系统设置」的「后台取数」中为这位主播绑定平台。")
+                    .foregroundColor(.bossMuted)
+            } else if results.isEmpty {
+                Text("本场暂无同步记录。已开启 · \(active.map { $0["label"].string }.joined(separator: "、"))")
+                    .foregroundColor(.bossMuted)
+            }
+            ForEach(results.indices, id: \.self) { index in
+                Divider()
+                CommerceSyncRow(result: results[index])
+            }
+        }.bossCard()
     }
 
     private func productTable(_ rows: [JSON]) -> some View {
@@ -131,6 +167,38 @@ struct ReviewCommerce: View {
             Text(text).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
                 .frame(width: column.id == "gmv" ? 96 : 62, alignment: .trailing)
                 .help(text)
+        }
+    }
+}
+
+private struct CommerceSyncRow: View {
+    let result: JSON
+
+    private var status: (title: String, tint: Color) {
+        switch result["state"].string {
+        case "queued": return ("排队中", .bossMuted)
+        case "syncing": return ("同步中", .bossAccent)
+        case "retry": return ("等待重试", .bossMuted)
+        case "success": return ("同步成功 · \(result["rows"].int) 行", .bossAccent)
+        case "error": return ("同步失败", .red)
+        case "login_required": return ("需重新登录", .red)
+        case "disabled": return ("已停用", .bossMuted)
+        default: return ("状态未知", .bossMuted)
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                Text(result["label"].string).fontWeight(.medium)
+                Text(status.title).foregroundColor(status.tint)
+                Spacer()
+                Text(ReviewFormat.date(result["updated"].string)).font(.caption).foregroundColor(.bossMuted)
+            }
+            if !result["message"].string.isEmpty {
+                Text(result["message"].string).font(.callout).foregroundColor(.bossMuted)
+                    .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 }

@@ -15,6 +15,7 @@ from .analytics import save_json
 from .db import Database
 from .dycast import DycastReceiver
 from .models import Anchor, LiveSession, StreamSnapshot, utc_now
+from .portals import Portals
 from .recorder import StreamRecorder
 from .streamcap_adapter import DouyinStreamSource
 
@@ -48,6 +49,7 @@ class MonitoringService:
         self.wakeup = asyncio.Event()
         self.job_ready = asyncio.Event()
         self.review_ready = asyncio.Event()
+        self.portals = Portals(db, self.job_ready, self.review_ready)
         self.reviews = ReviewTools(db.path.parent)
         self.routes: dict[str, int] = {}
 
@@ -89,10 +91,12 @@ class MonitoringService:
 
     async def run(self) -> None:
         self.storage_root.mkdir(parents=True, exist_ok=True)
+        self.portals.recover()
         self.db.recover()
         await self.configure_receiver()
         jobs = asyncio.create_task(self.postprocess())
         analysis = asyncio.create_task(self.review_pending())
+        reports = asyncio.create_task(self.portals.run())
         try:
             while not self.stop_event.is_set():
                 self.wakeup.clear()
@@ -107,7 +111,8 @@ class MonitoringService:
                 end.set()
             jobs.cancel()
             analysis.cancel()
-            await asyncio.gather(jobs, analysis, *(w[2] for w in self.workers.values()), return_exceptions=True)
+            reports.cancel()
+            await asyncio.gather(jobs, analysis, reports, *(w[2] for w in self.workers.values()), return_exceptions=True)
             if self.receiver:
                 await self.receiver.close()
 
@@ -208,6 +213,7 @@ class MonitoringService:
             await asyncio.gather(ending, *([record_task] if record_task else []), return_exceptions=True)
             self.active.pop(anchor.id, None)
             self.db.finish_session(session.id, "queued")
+            self.portals.schedule(session.id)
             self.job_ready.set()
 
     def enqueue(self, sid: int, *, manual: bool = False):

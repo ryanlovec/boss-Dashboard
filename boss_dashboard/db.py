@@ -32,6 +32,18 @@ CREATE TABLE IF NOT EXISTS notes (
     time REAL NOT NULL, text TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS preferences (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS portals (
+    anchor_id INTEGER NOT NULL REFERENCES anchors(id) ON DELETE CASCADE, source TEXT NOT NULL,
+    url TEXT NOT NULL, account TEXT NOT NULL, enabled INTEGER NOT NULL,
+    state TEXT NOT NULL, message TEXT NOT NULL, updated TEXT NOT NULL,
+    PRIMARY KEY(anchor_id,source)
+);
+CREATE TABLE IF NOT EXISTS portal_sync (
+    session_id INTEGER NOT NULL REFERENCES live_sessions(id) ON DELETE CASCADE, source TEXT NOT NULL,
+    state TEXT NOT NULL, message TEXT NOT NULL, updated TEXT NOT NULL,
+    rows INTEGER NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0, due REAL NOT NULL DEFAULT 0,
+    PRIMARY KEY(session_id,source)
+);
 """
 
 DEFAULTS = dict(dimensions=[], custom_dimensions=[], codex_enabled=True, deepseek_enabled=False, deepseek_key_set=False,
@@ -174,7 +186,10 @@ class Database:
             self.connection.execute("BEGIN IMMEDIATE")
             row = self.connection.execute("""SELECT id FROM live_sessions
                 WHERE status='pending_review' AND review_job IS NOT NULL AND retry_at<=?
-                AND (? OR manual_review) ORDER BY manual_review DESC,retry_at,id LIMIT 1""",
+                AND (? OR manual_review) AND NOT EXISTS (
+                    SELECT 1 FROM portal_sync WHERE session_id=live_sessions.id
+                    AND state IN ('queued','syncing','retry'))
+                ORDER BY manual_review DESC,retry_at,id LIMIT 1""",
                 (now, auto)).fetchone()
             if row is None:
                 return None
@@ -191,7 +206,9 @@ class Database:
 
     def pending(self, now: float) -> int | None:
         row = self.connection.execute("""SELECT id FROM live_sessions WHERE status='queued'
-            AND retry_at<=? ORDER BY retry_at,id LIMIT 1""", (now,)).fetchone()
+            AND retry_at<=? AND NOT EXISTS (
+                SELECT 1 FROM portal_sync WHERE session_id=live_sessions.id AND state IN ('queued','syncing'))
+            ORDER BY retry_at,id LIMIT 1""", (now,)).fetchone()
         return row[0] if row else None
 
     def notes(self, session_id: int) -> list[dict]:

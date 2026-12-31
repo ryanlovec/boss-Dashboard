@@ -100,6 +100,23 @@ async def archive_video(folder: Path, session: dict) -> Path:
     return await StreamRecorder().remux_parts(parts, video)
 
 
+async def recording_spans(folder: Path) -> list[dict]:
+    """录像、后台和现场互动共用去掉断流间隙后的分段时钟。"""
+    spans = []
+    offset = 0.
+    for part in analytics.read_json(folder / "录制分段.json", []):
+        path = folder / part["file"]
+        if not path.exists() or not path.stat().st_size:
+            continue
+        try:
+            length = await duration_of(path)
+        except (ValueError, KeyError):
+            continue
+        spans.append(dict(start=part["start"], duration=length, offset=offset))
+        offset += length
+    return spans
+
+
 async def process(db: Database, session_id: int) -> None:
     session = db.session(session_id)
     folder = Path(session["directory"])
@@ -108,18 +125,7 @@ async def process(db: Database, session_id: int) -> None:
     db.update_session(session_id, video_path=video)
     duration = await duration_of(video)
     if (folder / "现场互动.jsonl").exists() and not (folder / "导入互动.json").exists():
-        spans = []
-        offset = 0.
-        for part in analytics.read_json(folder / "录制分段.json", []):
-            path = folder / part["file"]
-            if not path.exists() or not path.stat().st_size:
-                continue
-            try:
-                length = await duration_of(path)
-            except (ValueError, KeyError):
-                continue
-            spans.append(dict(start=part["start"], duration=length, offset=offset))
-            offset += length
+        spans = await recording_spans(folder)
         started = datetime.fromisoformat(session["started_at"]).timestamp()
         rows = await asyncio.to_thread(analytics.aggregate, event_rows(folder, started, spans), 0.)
         analytics.save_json(folder / "互动数据.json", rows)
@@ -153,7 +159,7 @@ async def process(db: Database, session_id: int) -> None:
     report = await asyncio.to_thread(analytics.local_report, segments, metrics, duration)
     report["radar"] = pending_radar(axes)
     report["skill"] = review_skill.scorecard(report["radar"])
-    product_rows = await asyncio.to_thread(analytics.read_json, folder / "经营数据.json", [])
+    product_rows = await asyncio.to_thread(analytics.business_rows, folder)
     report["commerce"] = await asyncio.to_thread(commerce.statements, metrics, segments, duration, product_rows)
     report["warnings"] = warnings
     report["created_at"] = datetime.now().astimezone().isoformat(timespec="seconds")

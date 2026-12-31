@@ -46,6 +46,7 @@ jobs:
           node --version
           python -m venv .venv
           .venv/bin/python -m pip install -e '.[stream,transcription,dev]'
+          .venv/bin/python -m playwright install --no-shell chromium
       - name: Test service and media pipeline
         run: .venv/bin/python -m pytest -q -rs
       - name: Check packaged app and local service

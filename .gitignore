@@ -8,3 +8,4 @@ dist/
 .env
 *.sqlite3*
 .DS_Store
+.browser-profiles/

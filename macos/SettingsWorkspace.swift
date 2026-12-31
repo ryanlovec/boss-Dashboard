@@ -48,6 +48,7 @@ struct SettingsWorkspace: View {
     let client: DashboardClient
     let settings: JSON
     let health: JSON
+    let anchors: [JSON]
     let refresh: () async -> Void
     let editCriteria: () -> Void
     @State private var draft: SettingsDraft
@@ -56,11 +57,12 @@ struct SettingsWorkspace: View {
     @State private var message = ""
     @State private var failed = false
 
-    init(client: DashboardClient, settings: JSON, health: JSON,
+    init(client: DashboardClient, settings: JSON, health: JSON, anchors: [JSON],
          refresh: @escaping () async -> Void, editCriteria: @escaping () -> Void) {
         self.client = client
         self.settings = settings
         self.health = health
+        self.anchors = anchors
         self.refresh = refresh
         self.editCriteria = editCriteria
         _draft = State(initialValue: SettingsDraft(settings))
@@ -74,6 +76,7 @@ struct SettingsWorkspace: View {
                 HStack(alignment: .top, spacing: 16) {
                     VStack(spacing: 16) {
                         capture
+                        PortalSettings(client: client, anchors: anchors, refresh: refresh)
                         review
                         deepSeek
                     }.frame(maxWidth: .infinity)

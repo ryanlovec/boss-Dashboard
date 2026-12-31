@@ -1,4 +1,5 @@
 import {api} from './api.js'
+import {syncSummary} from './portals.js'
 import {action, tool, toggle, icon, esc, date, clock, number, empty, lookup, avatar, status, statuses, anchorStatus, options, codexReady, codexAccess, sharedMaterials} from './ui.js'
 
 const add = () => action('edit', '添加主播', 'plus', 'primary')
@@ -48,7 +49,7 @@ export function sessionList(s, rows, compact = false) {
         <span class="identity">${avatar(name)}<b>${esc(name)}</b></span><span>${date(r.started_at)}</span>
         <span class="numeric">${clock(duration)}</span>
         ${compact ? '' : [r.has_video,r.has_transcript,r.has_report].map(has => `<span class="flag">${has ? icon('check',16) : '—'}</span>`).join('')}
-        ${status(r.status)}${icon('right',16)}</a>`
+        <span>${status(r.status)}${compact?'':syncSummary(r.sync)}</span>${icon('right',16)}</a>`
     }).join('')}</div></div>`
 }
 
@@ -129,7 +130,8 @@ export function settings(s) {
   const c=s.settings
   const field = (name, text, min, max, unit) => `<label class="setting"><span>${text}</span>
     <span><input type="number" name="${name}" required min="${min}" max="${max}" value="${esc(c[name])}"> ${unit}</span></label>`
-  return heading('系统设置') + `<div class="settings-grid"><form id="settings-form" class="surface pad">
+  return heading('系统设置') + `<section id="portals" class="surface pad" aria-label="后台取数"></section>
+  <div class="settings-grid"><form id="settings-form" class="surface pad">
     <div class="section"><h2>监控与采集</h2>${action('customize','自定义六维指标','settings','small')}</div>${field('poll_seconds','开播检测间隔',5,600,'秒')}
     ${field('frame_interval','关键帧间隔',1,120,'秒')}
     ${field('dycast_port','Dycast 端口（填 0 关闭）',0,65535,'')}

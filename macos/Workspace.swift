@@ -268,7 +268,7 @@ struct DashboardShell: View {
                           editCriteria: editCriteria, criteria: model.settings["dimensions"].array).id(model.page)
         case .phone: PhoneWorkspace(client: client, anchors: model.anchors)
         case .settings:
-            SettingsWorkspace(client: client, settings: model.settings, health: model.health,
+            SettingsWorkspace(client: client, settings: model.settings, health: model.health, anchors: model.anchors,
                               refresh: reload, editCriteria: editCriteria)
         }
     }

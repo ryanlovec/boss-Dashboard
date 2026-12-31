@@ -141,6 +141,10 @@ class Routes:
         return web.json_response(self.board.edit_anchor(int(aid) if aid else None, await form_data(request),
                                                          request.match_info.get("action")))
 
+    async def portal(self, request):
+        return web.json_response(await self.board.service.portals.action(
+            int(request.match_info["aid"]), request.match_info["source"], await form_data(request)))
+
     async def preview(self, request):
         aid = int(request.match_info["aid"])
         live = self.board.service.active.get(aid)
@@ -175,6 +179,10 @@ class Routes:
         action = request.match_info.get("action")
         row = self.board.db.session(sid)
         folder = Path(row["directory"])
+        if action == "sync":
+            self.board.editable(sid)
+            self.board.service.portals.schedule(sid, manual=True)
+            return web.json_response({"ok": True})
         if action == "retry":
             self.board.editable(sid)
             self.board.service.enqueue(sid, manual=True)
@@ -247,10 +255,11 @@ def application(board: Dashboard) -> web.Application:
         web.get("/api/{action:state|team|phones}", r.general),
         web.post("/api/{action:monitor|settings|ask}", r.general),
         web.post("/api/anchors", r.edit), web.post(aid, r.edit),
+        web.post(aid + "/portals/{source:douyin|qianchuan}", r.portal),
         web.post(aid + "/{action:delete|stop}", r.edit), web.get(aid + "/preview", r.preview),
         web.post("/api/import", r.upload), web.post(sid + "/{kind:metrics|transcript}", r.upload),
         web.get(sid, r.archive), web.get(sid + "/{action:video|clip|analysis}", r.archive),
-        web.post(sid + "/{action:retry|notes}", r.archive),
+        web.post(sid + "/{action:retry|notes|sync}", r.archive),
         web.get(sid + r"/frames/{file:(?:frame|sheet)-[0-9]+\.jpg}", r.archive),
         web.get(sid + "/export/{format:json|md|html|pdf|docx|txt|srt}", r.archive),
         web.get("/api/phones/{device}/screen", r.phone),

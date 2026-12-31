@@ -160,6 +160,19 @@ final class ReviewStore: ObservableObject {
         tab = "录像与话术"
     }
 
+    func syncCommerce() async {
+        guard !working else { return }
+        working = true
+        actionError = ""
+        defer { working = false }
+        do {
+            try await client.post(path + "/sync", [:])
+            await refresh()
+        } catch {
+            actionError = error.localizedDescription
+        }
+    }
+
     func chooseSupplement(transcript: Bool) async {
         let picker = NSOpenPanel()
         let formats = transcript ? ["srt", "json"] : ["csv", "xlsx", "jsonl"]

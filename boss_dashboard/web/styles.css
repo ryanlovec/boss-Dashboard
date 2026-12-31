@@ -76,6 +76,17 @@
 .audio{display:flex;flex-wrap:wrap;gap:8px 14px;font-size:12px;color:var(--muted);margin:11px 0}
 #compare small{margin-top:10px}
 .report-text,.ask,.commerce{margin-top:20px;font-size:14px}
+#portals{margin-bottom:22px;font-size:13px}
+#portals .section{flex-wrap:wrap}
+#portal-anchor{max-width:min(48vw,350px);text-overflow:ellipsis}
+#portal-guide{color:var(--body);line-height:1.7}
+#portal-sources{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,305px),1fr));gap:22px}
+#portal-sources fieldset{display:flex;flex-direction:column;align-items:stretch;gap:10px;border:0;border-top:1px solid var(--line);min-width:0;margin:15px 0 0;padding:16px 0 0}
+#portal-sources fieldset>.actions{margin-top:auto}
+#portal-sources input{display:block;margin-top:5px;width:100%}
+#portal-sources small,.sync-source small{line-height:1.7}
+.sync-source+.sync-source,.sync-source+p{margin-top:10px}
+.sync-source b,#portal-sources b{font-size:14px}
 .commerce .section{flex-wrap:wrap}
 .commerce .list-wrap{max-height:340px}
 .commerce th{position:sticky;top:0;z-index:1}

@@ -105,7 +105,10 @@ private struct ReviewSessionPage: View {
                             ReviewEvidence(store: store, archive: archive, busy: busy)
                                 .task(id: store.generation) { await store.readAnalysis() }
                         case "经营分析":
-                            ReviewCommerce(data: archive.report["commerce"], seek: store.showEvidence)
+                            let anchor = context.anchors.first { $0["id"].int == session["anchor_id"].int }
+                            ReviewCommerce(data: archive.report["commerce"], session: session,
+                                           portals: anchor?["portals"].array ?? [], busy: busy || store.working,
+                                           resync: { Task { await store.syncCommerce() } }, seek: store.showEvidence)
                         case "复盘报告":
                             ReviewReport(archive: archive, busy: busy, seek: store.showEvidence)
                         default:

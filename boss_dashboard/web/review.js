@@ -3,6 +3,7 @@ import {action, tool, esc, date, number, clock, empty, lookup, options, status, 
 import {heading, reviewNotice} from './views.js'
 import {radar} from './radar.js'
 import {commerceReport} from './commerce.js'
+import {syncPanel} from './portals.js'
 
 function selectSession(s,id) {
   return `<select id="pick" aria-label="切换复盘场次">${options(s.sessions.map(r=>[r.id,lookup(s,r.anchor_id)+'　'+date(r.started_at)+'　#'+r.id]),id)}</select>`
@@ -165,6 +166,7 @@ export async function review(ctx,id,initial) {
         <div class="section"><h3>话术前后对比</h3><select id="window" aria-label="对比时间窗口">${options([5,15,30,60,120,300].map(t=>[t,'前后各 '+t+' 秒']),span)}</select></div>
         <div id="compare"></div>` : empty('暂无文字稿，支持导入 SRT 或带时间戳的 JSON。',action('transcript','导入文字稿','file'),'file')}
       </section></div>
+      <div id="session-sync" aria-live="polite"></div>
       <div id="commerce"></div>
       <div id="report"></div>`
   const player=$('video',view)
@@ -220,7 +222,15 @@ export async function review(ctx,id,initial) {
     $('#commerce').innerHTML=commerceReport(report.commerce)
     $('#report').innerHTML=reportDetails(report,r)
   }
+  let syncContent
+  function showSync(session,items) {
+    const content=syncPanel(ctx.state,session,items)
+    if (content===syncContent) return
+    $('#session-sync').innerHTML=content
+    syncContent=content
+  }
   showReport()
+  showSync(r,data.sync)
   function showNotes() {
     $('#notes').innerHTML=notes.map(n=>`<div>${action('seek',clock(n.time),'tag','text',n.time)}${esc(n.text)}</div>`).join('')
   }
@@ -280,7 +290,9 @@ export async function review(ctx,id,initial) {
     if ((preparing(r.status) && !preparing(row.status)) || row.has_video!==r.has_video) return reload()
     if (changed) data=await api.session(id)
     ctx.state=next
-    if (!signal.aborted && (changed || accessChanged || settingsChanged)) showReport()
+    if (signal.aborted) return
+    showSync(row,row.sync)
+    if (changed || accessChanged || settingsChanged) showReport()
   }
   view.addEventListener('click',async e=>{
     const line=e.target.closest('[data-line]')
@@ -290,6 +302,15 @@ export async function review(ctx,id,initial) {
     const {do:key,value}=btn.dataset
     if(key==='seek') seek(Number(value), !btn.closest('.playback'))
     if(key==='export') exportMenu(ctx,id,r)
+    if(key==='sync') {
+      btn.disabled=true
+      try {
+        await api.sync(id)
+        toast('已提交本场同步')
+        await reload(false)
+      } catch(error) {failure(error)}
+      finally {btn.disabled=false}
+    }
     if(key==='retry') {
       btn.disabled=true
       try {

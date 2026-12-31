@@ -52,6 +52,7 @@ def present(row: dict) -> dict:
             "has_video": bool(row["video_path"] and Path(row["video_path"]).is_file()),
             "has_transcript": (folder / "原始文字稿.json").exists() or (folder / "导入文字稿.json").exists(),
             "has_report": (folder / "复盘报告.json").exists(),
+            "recorded": (folder / "录制分段.json").is_file(),
             "has_frames": (folder / "frames" / "index.json").exists(),
             "summary": json.loads(row["summary"] or "{}")}
 
@@ -132,9 +133,12 @@ class Dashboard:
             status = {"monitor_status": "unknown" if anchor.auto_monitor and config["monitoring"] else "paused",
                       "online": None, "error": None}
             status.update(self.service.status.get(anchor.id, {}))
-            anchors.append(asdict(anchor) | status)
+            anchors.append(asdict(anchor) | status | {"portals": self.service.portals.accounts(anchor.id)})
         rows = self.db.recent_sessions(-1)
         sessions = await asyncio.to_thread(lambda: [present(r) for r in rows])
+        statuses = self.service.portals.statuses()
+        for item in sessions:
+            item["sync"] = statuses[item["id"]]
         client = await self.health.read()
         health = {**self.deps, **client, "free_gb": round(shutil.disk_usage(self.db.path.parent).free / 2**30, 1),
                   "dycast": self.service.receiver is not None, "dycast_error": self.service.receiver_error}
@@ -186,12 +190,19 @@ class Dashboard:
 
     def edit_anchor(self, aid, data, action):
         anchor = self.db.get_anchor(aid) if aid else Anchor(None, "", "")
+        portals = self.service.portals
+        if aid and (action == "delete" or data.get("room_url", anchor.room_url) != anchor.room_url):
+            if any(k[0] == aid for k in portals.windows) or (portals.busy and portals.busy[0] == aid):
+                raise ValueError("请先关闭绑定窗口或等待后台取数结束")
         if action == "delete":
             self.db.delete_anchor(aid)
         else:
             updated = clean_anchor(anchor, {"auto_record": False} if action == "stop" else data)
             if aid:
                 self.db.update_anchor(updated)
+                if updated.room_url != anchor.room_url:
+                    for account in portals.accounts(aid):
+                        portals.disable(aid, account["source"])
             else:
                 aid = self.db.add_anchor(updated)
         self.service.wakeup.set()
@@ -246,6 +257,7 @@ class Dashboard:
         row = self.db.session(sid)
         name = self.db.get_anchor(row["anchor_id"]).name
         detail = await asyncio.to_thread(archive_detail, row, name, self.db.notes(sid))
+        detail["sync"] = self.service.portals.statuses(sid)[sid]
         axes = (detail["report"] or {}).get("radar")
         detail["previous"] = await asyncio.to_thread(
             previous_radar, self.db.earlier_reviews(row), axes) if axes else None

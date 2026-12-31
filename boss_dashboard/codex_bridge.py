@@ -31,6 +31,9 @@ def _load(path: Path) -> dict:
 
 
 def _batch(root: Path, db: Database, row: dict) -> tuple[Path, dict, dict]:
+    if db.connection.execute("""SELECT 1 FROM portal_sync WHERE session_id=?
+            AND state IN ('queued','syncing','retry')""", (row["id"],)).fetchone():
+        raise ValueError("本场后台分时数据正在同步，请等待同步完成")
     folder = _folder(root, row)
     job = row["review_job"]
     if not job or not re.fullmatch("[a-f0-9]{32}", job):
@@ -101,7 +104,9 @@ class ReviewTools:
             rows = db.connection.execute("""SELECT s.id AS session_id, a.name AS anchor,
                 a.id AS anchor_id,s.status,s.started_at,s.ended_at,s.review_batch AS batch,s.review_total AS total_batches,
                 s.error FROM live_sessions s JOIN anchors a ON s.anchor_id=a.id
-                WHERE NOT ? OR s.status='pending_review' ORDER BY s.started_at DESC,s.id DESC LIMIT ?""",
+                WHERE NOT ? OR (s.status='pending_review' AND NOT EXISTS (
+                    SELECT 1 FROM portal_sync WHERE session_id=s.id AND state IN ('queued','syncing','retry')))
+                ORDER BY s.started_at DESC,s.id DESC LIMIT ?""",
                 (pending_only, limit))
             return {"sessions": [dict(row) for row in rows]}
 

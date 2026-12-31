@@ -187,8 +187,23 @@ def room_points(rows: list[dict]) -> list[dict]:
     return points
 
 
-def metrics_for(directory: Path) -> list[dict]:
+def business_rows(directory: Path) -> list[dict]:
+    """手工导入的列优先，避免两个来源重复记账或互相拼凑比率。"""
     explicit = read_json(directory / "经营数据.json", [])
+    manual = {key for r in explicit for key in r} & (LABELS.keys() - {"time"})
+    for pair in ({"spend", "ad_gmv"}, {"views", "clicks"}):
+        if pair & manual:
+            manual.update(pair)
+    for source in ("douyin", "qianchuan"):
+        for row in read_json(directory / f"后台-{source}.json", []):
+            values = {k: v for k, v in row.items() if k not in manual}
+            if values.keys() - {"time", "product"}:
+                explicit.append(values)
+    return explicit
+
+
+def metrics_for(directory: Path) -> list[dict]:
+    explicit = business_rows(directory)
     recorded = read_json(directory / "互动数据.json", [])
     # A manual export replaces the corresponding signal, never sum two copies.
     manual_keys = {k for row in explicit for k in row} - {"time"}
