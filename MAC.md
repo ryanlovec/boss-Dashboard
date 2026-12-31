@@ -2,7 +2,13 @@
 
 默认打开 SwiftUI + AppKit 原生浅色窗口，使用 AVKit 播放录像。要求 Apple Silicon 和 macOS 13 以上（含 13）。从源码运行前需安装 Apple 命令行工具。若没有，请先运行 `xcode-select --install` 并等待安装完成。
 
-下播自动复盘使用**这台 Mac 当前用户的 Codex CLI 和 ChatGPT 登录**。已有登录可直接复用，换机无需拷贝凭据。录制、转写和本地统计可以独立运行。启动、打包和自动复盘尚未在 Mac 实机验证。
+下播自动复盘使用**这台 Mac 当前用户的 Codex CLI 和 ChatGPT 登录**。已有登录可直接复用，换机无需拷贝凭据。录制、转写和本地统计可以独立运行。各模块的开发端验证和未测范围见 [交付状态](STATUS.md)。
+
+## 直接使用开发端构建的安装包
+
+打开 [Apple Silicon 构建列表](https://github.com/ryanlovec/boss-Dashboard/actions/workflows/macos.yml)，选择最新通过的运行，在 Artifacts 下载 `BossDashboard-AppleSilicon`。若 GitHub 提示登录，请使用自己的账号。解压 ZIP 后打开 DMG，将「老板看台」拖到「应用程序」，推出磁盘映像。完成下面的环境准备后打开应用，按提示选择「安装并启动」。不需要在使用端运行开发测试。
+
+安装包采用本机临时签名，未获 Apple 公证。如果系统拦截，请先核对来源，也可以使用下方源码启动方式。不要关闭系统安全保护。构建产物保留 14 天。
 
 ## 准备这台 Mac
 

@@ -1,4 +1,26 @@
-# 老板看台 · Mac 安装、实测与修复
+# 老板看台 · 使用端安装
+
+## 发给使用者 Mac 上的 Codex
+
+```text
+请帮我在这台 Apple Silicon Mac 安装并打开「老板看台」。开发与修复由开发端完成，我只需要使用应用。
+
+仓库 https://github.com/ryanlovec/boss-Dashboard
+如果已经收到开发端提供的「老板看台.dmg」，请使用该文件。否则可从下面的已验证构建下载 BossDashboard-AppleSilicon，解压后使用里面的 DMG。
+https://github.com/ryanlovec/boss-Dashboard/actions/runs/52970939344/artifacts/18331573837
+
+将应用放入「应用程序」。构建产物过期时，可按仓库 MAC.md 查找新的成功构建或用最新 main 从源码启动，不覆盖本机已有改动或档案。
+
+按照 MAC.md 检查 Python、FFmpeg、ffprobe、Node 和 Codex CLI，只补缺少的依赖。保留原来的 ~/老板看台 数据目录。首次打开后协助安装依赖，确认原生浅色窗口显示正常。请告诉我怎么添加主播或导入录像。
+
+如需登录 ChatGPT、安装授权、访问钥匙串或处理系统安全提示，请交给我本人操作。不要获取密码、密钥或 Cookie，不要关闭系统安全功能。DeepSeek 默认关闭。不要自动添加直播间或导入个人文件，不执行开发测试、不修改源码、不提交代码。遇到问题请记录出错步骤和去除敏感信息的报错，发给开发端处理。
+```
+
+---
+
+以下内容仅供开发端复验，使用者无需执行。
+
+## 开发端 Mac 安装、实测与修复
 
 你正在一台 Apple Silicon Mac 上接手「老板看台」。请直接从 https://github.com/ryanlovec/boss-Dashboard 获取最新 main，安装依赖、编译并打开原生桌面端，实际操作验证。遇到问题直接定位、修改源码、重新构建并回归，直到可用或遇到确实需要本人处理的权限、账号或外部设备问题。用中文沟通，完成后留下可启动的应用。
 

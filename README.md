@@ -2,9 +2,13 @@
 
 给直播团队负责人的本地看台。在一台 Apple Silicon Mac 上监控多个直播间，录制并转写下播录像，关联关键画面、话术和经营数据。在复盘页点选六边形的一项，查看评分理由、对应的录像时间和改进建议。
 
-0.4 提供 Apple Silicon 原生桌面端，使用 SwiftUI、AppKit 和 AVKit，默认浅色。视频处理和数据归档继续由本机 Python 服务完成。Codex 通过本机 ChatGPT 登录执行最终复盘和老板问答。可选用单独计费的 DeepSeek 预筛文字稿，默认关闭。当前交付源码，验证范围见 [STATUS.md](STATUS.md)。
+0.4 提供 Apple Silicon 原生桌面端，使用 SwiftUI、AppKit 和 AVKit，默认浅色。视频处理和数据归档继续由本机 Python 服务完成。Codex 通过本机 ChatGPT 登录执行最终复盘和老板问答。可选用单独计费的 DeepSeek 预筛文字稿，默认关闭。验证范围见 [STATUS.md](STATUS.md)。
 
 ## 在 Mac 上打开
+
+日常使用可从 [GitHub Actions](https://github.com/ryanlovec/boss-Dashboard/actions/workflows/macos.yml) 获取已通过自动检查的 DMG。见 [安装说明](MAC.md) 和 [使用端交接提示词](MAC_HANDOFF_PROMPT.md)。
+
+### 从源码运行
 
 已拉取本仓库时，进入仓库目录执行以下命令。需要 macOS 13 或更新版本及 Apple 命令行工具。如未安装，先运行 `xcode-select --install` 并等待完成。
 
