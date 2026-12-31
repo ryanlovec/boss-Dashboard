@@ -172,7 +172,8 @@ def timeline(segments, metrics, duration, motion, notes, span=60):
         row.update(id=index, actions=list(labels), samples=observed, shared=shared, metrics=metrics_at,
                    during=during, label=note.get("label") or label, rewrite=note.get("rewrite", ""),
                    caution=" · ".join(warnings))
-    return dict(rows=rows, rankings=_rankings(rows), span=span)
+    return dict(rows=rows, rankings=_rankings(rows), span=span,
+                bucketed=[s.key for s in signals if s.step])
 
 
 def annotate(segments, table):
@@ -192,5 +193,8 @@ def annotate(segments, table):
         if row["metrics"] and (row["id"] in priority or row["actions"]):
             info["changes"] = {m["name"]: [m["before"], m["after"]] for m in row["metrics"]
                                if m["key"] in ("entered", "left", "retention", "comments", "orders", "gmv", "spend")}
-        enriched.append({**segment, "observations": info, "priority": row["id"] in priority})
+        comparison = dict(bucketed=table["bucketed"], span=table["span"],
+                          pairs={m["key"]: m for m in row["metrics"]})
+        enriched.append({**segment, "observations": info, "priority": row["id"] in priority,
+                         "comparison": comparison})
     return enriched

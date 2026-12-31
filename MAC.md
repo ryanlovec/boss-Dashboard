@@ -6,7 +6,7 @@
 
 ## 直接使用开发端构建的安装包
 
-下载 [最新正式版 DMG](https://github.com/ryanlovec/boss-Dashboard/releases/latest/download/BossDashboard-AppleSilicon.dmg)。退出旧版后，将「老板看台」拖到「应用程序」或当前用户可写的 `~/Applications` 文件夹，保留原名「老板看台.app」。推出磁盘映像，从安装位置打开应用并选择「安装并启动」。安装包采用本机临时签名，尚未获得 Apple 公证。请核对来源并保留系统安全保护。
+下载 [最新正式版 DMG](https://github.com/ryanlovec/boss-Dashboard/releases/latest/download/BossDashboard-AppleSilicon.dmg)。退出旧版后，将「老板看台」拖到「应用程序」或当前用户可写的 `~/Applications` 文件夹，保留原名「老板看台.app」。推出磁盘映像，从安装位置打开应用，保持联网并等待自动配置完成。安装包采用本机临时签名，尚未获得 Apple 公证。请核对来源并保留系统安全保护。
 
 ## 自动升级
 
@@ -18,16 +18,15 @@
 
 ## 准备这台 Mac
 
-源码和应用都需要原生 Python 3.10+、`ffmpeg`、`ffprobe` 和 `node`。如已安装可跳过。使用 [Homebrew](https://brew.sh/) 时，在原生 arm64 终端执行以下命令。
+0.8 正式版在启动窗口里显示环境检查和下载步骤，无需预装 Homebrew 或编译器。安装包内含 Apple Vision 助手以及带许可证的 [uv](https://pypi.org/project/uv/0.10.12/) 安装工具。看台会复用兼容的本机程序，缺失时按需准备以下组件。
 
-```zsh
-brew install python@3.12 ffmpeg node
-```
+- Python 3.11 至 3.13 可直接用于创建环境，缺少时自动下载原生 Python 3.12。独立 Python 包目录按应用构建隔离。
+- 检查 FFmpeg、ffprobe、Node.js 和 npm，缺少时安装 Apple Silicon 版 [ffmpeg-static](https://github.com/eugeneware/ffmpeg-static/releases/tag/b6.1.1) 和 [Node.js](https://nodejs.org/dist/v22.22.3/)。程序目录在 `~/Library/Application Support/Boss Dashboard/tools`，不修改终端配置。
+- 已有 Google Chrome 时新账号优先复用。需要时由 Playwright 安装完整 Chromium。浏览器资料与日常浏览器分开。首次转写按需下载 MLX Whisper 模型。
+- 预筛组件使用 Pi SDK。只有本人配置 DeepSeek 并启用预筛后才会发送字幕。找不到现有 Codex 时，启动器尝试从 npm 安装看台专用的 [Codex CLI](https://github.com/openai/codex)。安装不消耗模型额度。
+- 看到「待登录」时，复制「系统设置 → 本机环境」里的完整命令到终端，按提示完成 [ChatGPT 登录](https://developers.openai.com/codex/auth/)。不需要在终端配置 PATH 或填写 OpenAI API 密钥。已有登录可直接复用。
 
-要使用自动复盘，先运行 `codex login status`。如果已显示通过 ChatGPT 登录，可直接启动看台。其余情况按需操作。
-
-- 找不到 `codex` 时，可按 [OpenAI 安装说明](https://github.com/openai/codex#installing-and-running-codex-cli) 运行 `brew install --cask codex`。启动器不会自动安装 Codex。
-- 尚未通过 ChatGPT 登录时，运行 `codex login`，在浏览器里完成 [ChatGPT 登录](https://developers.openai.com/codex/auth/)，再用 `codex login status` 确认。只在网页上登录 ChatGPT 无法确认 CLI 的登录方式。无需填写 API 密钥。
+首次安装需访问 GitHub、PyPI、npm 等下载站点。若网络中断，请联网后点「重新启动」。可选组件失败时仍可录制和查看本地统计，下次启动将重试。
 
 新配置默认启用 Codex 复盘和关键帧。下播后，看台先本地转写并生成统计，再通过 [`codex exec`](https://developers.openai.com/codex/noninteractive/) 联网分析选取的转写、统计证据和关键帧，将结果写回本场复盘。用量受 ChatGPT 套餐及工作区限制。请只处理已获授权的素材。可以在系统设置中关闭关键帧发送，或关闭 Codex 复盘以保留本地处理。
 
@@ -40,15 +39,15 @@ git pull --ff-only origin main
 zsh scripts/start-mac.command
 ```
 
-首次启动会编译 `dist/老板看台.app`。在原生窗口点击“安装并启动”，程序会在项目的 `.venv` 中联网安装 `.[stream,transcription]`。首次使用 [MLX Whisper](https://pypi.org/project/mlx-whisper/) 时，未缓存的模型需要下载。源码版依赖仓库目录，更新后请再次运行启动脚本。要把应用移到“应用程序”，请使用下方打包方式。
+首次启动会编译 `dist/老板看台.app`。编译时需要可用的 Python 3 和 pip 来下载 uv 安装工具。程序会自动在项目的 `.venv` 中联网安装 `.[stream,transcription]`。首次使用 [MLX Whisper](https://pypi.org/project/mlx-whisper/) 时，未缓存的模型需要下载。源码版依赖仓库目录，更新后请再次运行启动脚本。要把应用移到“应用程序”，请使用下方打包方式。
 
 关闭窗口后继续监控和录制。点 Dock 图标或按 ⌘1 重新打开。按 ⌘N 添加主播、⌘O 导入录像、⌘, 打开设置，按 ⌘Q 结束录制并退出。应用启动时只连接本次创建的本机回环服务。
 
 ### 绑定抖音和巨量千川
 
-在使用端装好 [Google Chrome](https://www.google.com/chrome/)。已有 Chrome 时无需重装。也可以在对应运行目录用 `.venv/bin/python -m playwright install chromium` 安装完整 Chromium。仅录制、转写和手工导表无需安装浏览器。
+启动器会自动检查 Google Chrome 或 Playwright Chromium。旧账号会继续使用原来绑定的浏览器，如已卸载原浏览器请恢复安装后再打开绑定页。
 
-1. 在「系统设置 → 后台取数」选择主播与平台，点「登录」。系统会新开一个专用 Chrome 窗口。请在该窗口手动登录，按平台提示完成验证。
+1. 在「系统设置 → 后台取数」选择主播与平台，点「登录」。系统会新开一个专用浏览器窗口。请在该窗口手动登录，按平台提示完成验证。
 2. 抖音可打开主播后台的历史直播列表，或在同一窗口进入电商罗盘的直播明细。千川须选对广告账户和直播间报表。优先使用能看到开播时间与「详情」的列表，或可按完整日期、时间读取分时报告的页面。不要固定到上一场直播。
 3. 保持报表标签页在前台，回看台点「绑定当前页」。如果有多个账号，请填写报表里的账号名。重复操作绑定另一个平台。每位主播的配置独立。关闭窗口而未绑定时，下播不会启用这次新设置。
 4. 下一次自动录制结束后，进入「复盘工作台 → 经营分析」查看行数、报错或手动重新同步。点击「重新绑定」处理登录失效。停用自动获取后仍保留本机浏览器资料，可在专用窗口内退出账号。

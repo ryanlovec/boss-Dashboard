@@ -5,7 +5,7 @@ from contextlib import closing
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
-from boss_dashboard import analytics, coaching, motion, signals
+from boss_dashboard import ai, analytics, coaching, motion, signals
 from boss_dashboard.dashboard import Dashboard
 from boss_dashboard.db import Database
 from boss_dashboard.models import Anchor
@@ -80,6 +80,17 @@ def test_shared_minute_has_one_click_target_per_ranking_no_individual_attributio
     short = signals.timeline(lines, metrics, 180, {}, [], span=30)
     assert not any(r["metrics"] for r in short["rows"])
     assert "缺少完整前后对照" in short["rows"][1]["caution"]
+
+
+def test_codex_and_board_use_same_windows_even_when_current_minute_is_the_peak():
+    lines = [line(10), line(65), line(125)]
+    metrics = [dict(time=0, orders=1), dict(time=60, orders=90), dict(time=120, orders=4)]
+    table = signals.timeline(lines, metrics, 180, {}, [])
+    batches, *_ = ai._sample(signals.annotate(lines, table), metrics, [], False)
+    first, middle, last = batches[0]
+    assert "转化" not in first["evidence"] and "转化" not in last["evidence"]
+    assert "1 → 4单" in middle["evidence"]["转化"] and "90" not in middle["evidence"]["转化"]
+    assert "comparison" not in middle
 
 
 def test_missing_minute_does_not_change_the_meaning_of_other_windows():

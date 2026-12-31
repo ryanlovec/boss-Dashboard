@@ -59,10 +59,19 @@ def _timelines(metrics: list[dict]) -> dict[str, list[tuple[float, float]]]:
     return {key: sorted(points) for key, points in series.items() if points}
 
 
-def _evidence(series: dict, start: float, end: float) -> dict[str, str]:
+def _evidence(series: dict, start: float, end: float, comparison: dict | None = None) -> dict[str, str]:
     """逐指标配对，缺失采样不补零，跨越长时间空白的不比较。"""
     groups: dict[str, list[str]] = {}
     for key, points in series.items():
+        if comparison:
+            pair = comparison["pairs"].get(key)
+            if pair:
+                groups.setdefault(_CATEGORIES[key], []).append(
+                    f"{LABELS[key]} 前后各{comparison['span']}秒 {pair['before']:g} → {pair['after']:g}{pair['unit']}")
+                continue
+            # 分时数据缺少完整对照时，不能回退到覆盖本句的桶作为「之前」。
+            if key in comparison["bucketed"]:
+                continue
         before = bisect_right(points, (start, math.inf)) - 1
         after = bisect_left(points, (max(end, start + 1),))
         if before < 0 or after == len(points):
@@ -145,7 +154,7 @@ def _sample(segments: list[dict], metrics: list[dict], frames: list[dict], full:
         start, end = quote["start"], quote.get("end")
         end = max(start, end) if _number(end) else start
         row = {"ref": index, "line": quote.get("line"), "time": start, "quote": quote["text"],
-               "evidence": _evidence(series, start, end)}
+               "evidence": _evidence(series, start, end, quote.get("comparison"))}
         if quote.get("observations"):
             row["observations"] = quote["observations"]
         if quote.get("audio"):
