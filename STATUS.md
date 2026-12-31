@@ -1,4 +1,13 @@
-# 0.8.0 交付状态
+# 0.8.2 交付状态
+
+[下载 Apple Silicon 安装包](https://github.com/ryanlovec/boss-Dashboard/releases/latest/download/BossDashboard-AppleSilicon.dmg) · [构建 15.1](https://github.com/ryanlovec/boss-Dashboard/releases/tag/desktop-15.1) · [Mac 构建与回归测试](https://github.com/ryanlovec/boss-Dashboard/actions/runs/53009943378)
+
+- Mac 与网页界面默认深色，直播页突出画面与在线人数。六维图突出提升重点和优势，详细评分依据按需展开。兼容减少动态效果。
+- 修复转写含 NaN 或无穷值时归档失败、Mac 无法打开场次的问题。保留旧稿、分段和录像。升级首次启动自动重排符合该错误且有录像路径的场次一次。无法加载详情时也可手动「重新处理」。
+- Apple Silicon 上 212 项测试通过。实测打包应用环境配置、原生启动、重启确认、正常退出。用合成短片和带有 NaN 的旧稿，验证原生 Swift 客户端读取异常档案、自动恢复后读取待复盘档案，以及包内 FFmpeg、Apple Vision、六维、逐句和导出。公开 DMG 与构建产物一致，更新客户端下载、验签和解包成功。
+- Windows 上 211 项通过，1 项 Apple Vision 测试仅在 Mac 运行。Chromium 验证导入、窄屏、减少动态效果、六维强弱项切换、逐句定位、回放和导出。未使用用户的原始录像、实时商家后台、真实 MLX 推理或付费模型。本次没有在个人 Mac 上人工检查原生界面和授权弹窗。
+
+## 0.8.0 交付状态
 
 [下载 Apple Silicon 安装包](https://github.com/ryanlovec/boss-Dashboard/releases/latest/download/BossDashboard-AppleSilicon.dmg) · [构建 13.1](https://github.com/ryanlovec/boss-Dashboard/releases/tag/desktop-13.1) · [首次启动与自动更新](MAC.md) · [逐句复盘](README.md#逐句话术与动作复盘)
 
