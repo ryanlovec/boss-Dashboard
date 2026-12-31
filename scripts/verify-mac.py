@@ -27,7 +27,7 @@ def check(app, data):
     command = ["/bin/zsh", str(script), "--service", str(data)]
     # 先确认首次启动不会未经确认安装，再以安装按钮使用的参数启动。
     startup = subprocess.run([*command, "start"], stdin=subprocess.DEVNULL, env=env, check=False)
-    if startup.returncode not in (78,):
+    if startup.returncode != 78:
         raise RuntimeError(f"Expected first-run setup, got {startup.returncode}")
     with subprocess.Popen([*command, "install"], env=env, stdin=subprocess.PIPE,
                           stdout=subprocess.PIPE, text=True) as backend:

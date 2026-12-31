@@ -72,6 +72,11 @@ def main() -> None:
     sub.add_parser("mcp", help="通过标准输入输出提供 Codex 复盘工具")
     _codex_parser(sub.add_parser("codex", help="以 JSON 读取材料和提交复盘"))
     args = parser.parse_args()
+    # 机器接口使用 UTF-8，避免 Windows 父进程默认编码破坏中文 JSON 或启动信号。
+    if args.command in {"codex", "desktop-service", "mcp"}:
+        for stream in (sys.stdin, sys.stdout):
+            if hasattr(stream, "reconfigure") and not stream.isatty():
+                stream.reconfigure(encoding="utf-8")
     root = args.data.expanduser().resolve()
     logging.basicConfig(level=logging.WARNING if args.command == "mcp" else logging.INFO,
                         stream=sys.stderr, format="%(asctime)s %(levelname)s %(message)s")
