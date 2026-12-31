@@ -65,6 +65,7 @@ if (( needs_install )); then
     if [[ "$project" != "$resources" ]]; then
         /bin/mkdir -p "$project"
         /usr/bin/ditto "$resources/boss_dashboard" "$project/boss_dashboard"
+        /usr/bin/ditto "$resources/.agents/skills/boss-live-review" "$project/.agents/skills/boss-live-review"
         /bin/cp "$resources/pyproject.toml" "$resources/LICENSE" "$project/"
     fi
     cd "$project"

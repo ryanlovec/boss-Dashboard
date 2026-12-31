@@ -1,0 +1,4 @@
+interface:
+  display_name: "老板看台复盘"
+  short_description: "按时间回看直播话术、动作与经营证据，复盘六维能力并核对投流周报"
+  default_prompt: "用 $boss-live-review 复盘我指定的直播场次，找出可复用的话术、需要改进的动作和对应证据。"

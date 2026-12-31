@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'macos/**'
+      - '.agents/skills/boss-live-review/**'
       - 'boss_dashboard/**'
       - 'tests/**'
       - 'scripts/**'

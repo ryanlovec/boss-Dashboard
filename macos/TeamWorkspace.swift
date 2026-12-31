@@ -17,6 +17,7 @@ private struct TeamQuote: Identifiable {
 
 private struct TeamReport {
     let days: Int
+    let weekly: JSON
     let members: [TeamMember]
     let quotes: [TeamQuote]
     let groups: [String]
@@ -31,6 +32,7 @@ private struct TeamReport {
             return TeamQuote(id: index, name: names[item["anchor_id"].int] ?? "未关联主播", data: item)
         }
         self.days = days
+        weekly = response["weekly"]
         members = people
         quotes = findings
         groups = Set(people.map(\.group)).subtracting([""]).sorted()
@@ -161,6 +163,7 @@ struct TeamWorkspace: View {
         let active = rows.first { $0.id == selected } ?? rows.first
         return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                if !data.weekly.isNull { TeamWeeklyReport(weekly: data.weekly) }
                 if let active {
                     TeamRanking(rows: rows, active: active.id, metric: $metric, descending: $descending) {
                         selected = $0
@@ -216,6 +219,54 @@ struct TeamWorkspace: View {
     }
 }
 
+private struct TeamWeeklyReport: View {
+    let weekly: JSON
+    private let columns = [
+        ReviewMetric(id: "sessions", label: "场次"),
+        ReviewMetric(id: "matched_sessions", label: "投流配对场次"),
+        ReviewMetric(id: "matched_spend", label: "配对消耗"),
+        ReviewMetric(id: "matched_ad_gmv", label: "配对投流支付额"),
+        ReviewMetric(id: "ad_roi", label: "投流 ROI"),
+        ReviewMetric(id: "orders", label: "全场订单"),
+        ReviewMetric(id: "gmv", label: "全场支付额")
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("千川周报").font(.headline)
+                Text("全部团队 · 滚动 7 天，不受上方筛选影响").font(.callout).foregroundColor(.bossMuted)
+            }
+            ViewThatFits(in: .horizontal) {
+                table.fixedSize()
+                ScrollView(.horizontal) { table }
+            }
+            Text("投流 ROI = 配对投流支付额 ÷ 配对消耗。仅统计同时有这两项数据的采样点。")
+                .font(.caption).foregroundColor(.bossMuted)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .bossCard()
+    }
+
+    private var table: some View {
+        Grid(alignment: .trailing, horizontalSpacing: 18, verticalSpacing: 9) {
+            GridRow {
+                Text("周期").gridColumnAlignment(.leading)
+                ForEach(columns) { column in Text(column.label) }
+            }.foregroundColor(.bossMuted)
+            ForEach(["current", "previous"], id: \.self) { period in
+                GridRow {
+                    Text(period == "current" ? "近 7 天" : "前 7 天")
+                    ForEach(columns) { column in
+                        Text(column.display(in: weekly[period]))
+                            .foregroundColor(column.id == "ad_roi" ? .bossAccent : .bossInk)
+                    }
+                }
+            }
+        }.font(.callout).monospacedDigit().textSelection(.enabled)
+    }
+}
+
 private struct TeamQuoteCard: View {
     let item: TeamQuote
     let openReview: (Int, Double?) -> Void
@@ -228,7 +279,7 @@ private struct TeamQuoteCard: View {
                 Image(systemName: "quote.opening").foregroundColor(.bossAccent)
                 Text(item.name).fontWeight(.semibold).lineLimit(1).help(item.name)
                 Spacer()
-                Text(item.category).font(.callout).foregroundColor(.bossMuted)
+                Text(ReviewFormat.findingTitle(data)).font(.callout).foregroundColor(.bossMuted)
             }
             Text("“\(item.text)”").font(.system(size: 16, weight: .medium)).lineSpacing(4)
             if !data["observation"].string.isEmpty { Text(data["observation"].string).lineSpacing(3) }

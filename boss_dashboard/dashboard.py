@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from uuid import uuid4
 
-from . import analytics, codex_client, credentials, review
+from . import analytics, codex_client, commerce, credentials, criteria, review
 from .db import Database
 from .dycast import read_jsonl
 from .models import Anchor
@@ -111,7 +111,7 @@ def team_report(anchors: list[Anchor], sessions: list[dict], days: int, dimensio
             if values:
                 axis.update(score=round(sum(values)/len(values)), reason=f"{len(values)} 场相同标准的有效均分")
         result.append(row)
-    return {"anchors": result, "findings": findings}
+    return {"anchors": result, "findings": findings, "weekly": commerce.weekly(sessions)}
 
 
 class Dashboard:
@@ -125,6 +125,8 @@ class Dashboard:
     async def state(self):
         config = self.db.settings()
         config["dimensions"] = review.dimensions(config["dimensions"])
+        config["commerce_dimensions"] = criteria.COMMERCE_DIMENSIONS
+        config["default_dimensions"] = criteria.DIMENSIONS
         anchors = []
         for anchor in self.db.list_anchors():
             status = {"monitor_status": "unknown" if anchor.auto_monitor and config["monitoring"] else "paused",
@@ -151,6 +153,9 @@ class Dashboard:
                 values[key] = v
         if "dimensions" in data:
             values["dimensions"] = review.dimensions(data["dimensions"])
+            for axes in (old["dimensions"], values["dimensions"]):
+                if axes and criteria.profile(axes) == "自定义六维":
+                    values["custom_dimensions"] = axes
         for key in ("codex_enabled", "images_enabled", "monitoring", "full_review", "deepseek_enabled"):
             if key in data:
                 if type(data[key]) is not bool:
@@ -256,18 +261,19 @@ class Dashboard:
             raise ValueError("问题长度应为 1 至 2000 字")
         names = {a.id: a.name for a in self.db.list_anchors()}
         context = []
-        for row in self.db.recent_sessions(50):
+        sessions = self.db.recent_sessions(-1)
+        for row in sessions[:50]:
             report = analytics.read_json(Path(row["directory"]) / "复盘报告.json", {})
             if report:
                 context.append({"session_id": row["id"], "anchor": names[row["anchor_id"]],
                     "started_at": row["started_at"], "summary": json.loads(row["summary"] or "{}"),
-                    "report": {k: report.get(k) for k in ("overview", "actions", "findings", "radar")}})
+                    "report": {k: report.get(k) for k in ("skill", "overview", "actions", "findings", "radar")}})
                 if len(context) == 6:
                     break
         if not context:
             raise ValueError("尚无可供分析的复盘报告")
         try:
-            answer = await ask(question=question, context=context)
+            answer = await ask(question=question, context=context, weekly=commerce.weekly(sessions))
         except codex_client.CodexUnavailable as exc:
             raise ValueError(str(exc)) from None
         return {"answer": answer}

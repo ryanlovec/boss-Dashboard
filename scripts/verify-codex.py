@@ -32,7 +32,8 @@ async def exercise(root):
     analytics.save_json(folder / "导入文字稿.json", {"segments": segments})
     analytics.save_json(folder / "经营数据.json", [
         {"time": 0, "comments": 0, "online": 12}, {"time": 2, "comments": 3, "online": 13},
-        {"time": 5, "comments": 1, "online": 12}])
+        {"time": 5, "comments": 1, "online": 12, "product": "收纳盒", "views": 10,
+         "clicks": 2, "spend": 3, "ad_gmv": 0}])
     sid = db.create_session(aid, folder, "", {}).id
     db.finish_session(sid, "queued", video_path=mp4)
     service = MonitoringService(db, folder.parent)
@@ -55,6 +56,10 @@ async def exercise(root):
                 report = detail["report"]
                 assert report["source"] == "Codex" and len(report["radar"]) == 6
                 assert report["overview"] and detail["frames"]
+                assert report["skill"]["profile"] == "通用六维" and report["skill"]["score"] is None
+                assert all(f["kind"] in ("高光", "改进", "观察") for f in report["findings"])
+                assert report["commerce"]["products"][0]["click_rate"] == 0.2
+                assert report["commerce"]["funnel"]["ad_roi"] == 0
                 assert all(f["quote"] in {s["text"] for s in segments} for f in report["findings"])
                 assert all(axis["score"] is None for axis in report["radar"]
                            if axis["name"] in ("引流", "留人", "转化"))

@@ -126,7 +126,8 @@ struct SettingsWorkspace: View {
     private var review: some View {
         VStack(alignment: .leading, spacing: 12) {
             Label("Codex 复盘", systemImage: "sparkles").font(.headline)
-            note("使用本机 ChatGPT 账号的 Codex 额度。发送话术、时间码、统计数据、音频特征和六维标准，不发送整段录像。请只处理已获授权的材料。")
+            note("使用本机 ChatGPT 账号的 Codex 额度。发送话术、时间码、统计数据、音频特征和六维标准，不发送整段录像。"
+                 + ReviewFormat.commerceNotice + "请只处理已获授权的材料。")
             option("自动复盘", "下播、导入录像或补充材料后自动生成报告。开启时也会处理待复盘场次。关闭后仍可手动复盘和提问。", $draft.automatic)
             Divider()
             option("允许向 Codex 发送关键帧", "供镜头表现分析使用。关闭后，抽取的画面只保留在本机。", $draft.images)
@@ -249,9 +250,13 @@ private struct LocalEnvironment: View {
     }
 }
 
-private struct CriterionDraft {
+private struct CriterionDraft: Equatable {
     var name: String
     var detail: String
+
+    static func read(_ dimensions: JSON) -> [CriterionDraft] {
+        dimensions.array.map { CriterionDraft(name: $0["name"].string, detail: $0["description"].string) }
+    }
 
     func fields() throws -> [String: String] {
         let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -266,25 +271,48 @@ private struct CriterionDraft {
 struct CriteriaEditor: View {
     let client: DashboardClient
     let refresh: () async -> Void
+    private let commerce: [CriterionDraft]
+    private let defaults: [CriterionDraft]
     @Environment(\.dismiss) private var dismiss
     @State private var rows: [CriterionDraft]
-    @State private var resetting = false
+    @State private var custom: [CriterionDraft]
     @State private var saving = false
     @State private var failure = ""
 
     init(client: DashboardClient, settings: JSON, refresh: @escaping () async -> Void) {
         self.client = client
         self.refresh = refresh
-        _rows = State(initialValue: settings["dimensions"].array.map {
-            CriterionDraft(name: $0["name"].string, detail: $0["description"].string)
-        })
+        commerce = CriterionDraft.read(settings["commerce_dimensions"])
+        defaults = CriterionDraft.read(settings["default_dimensions"])
+        _rows = State(initialValue: CriterionDraft.read(settings["dimensions"]))
+        _custom = State(initialValue: CriterionDraft.read(settings["custom_dimensions"]))
+    }
+
+    private var isCustom: Bool { rows != defaults && rows != commerce }
+
+    private func preview(_ preset: [CriterionDraft]) {
+        if isCustom { custom = rows }
+        rows = preset
+        failure = ""
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("自定义六维指标").font(.title2.bold())
-            Text("所有主播共用这六项指标。已有复盘保留原评分，重新分析后才会采用新标准。")
+            Text("可直接修改六项标准。保存后对所有主播生效，已有报告重新复盘后才会采用新标准。")
                 .foregroundColor(.bossMuted)
+            HStack(spacing: 10) {
+                Button("套用电商六维") { preview(commerce) }
+                    .disabled(commerce.count != 6 || rows == commerce)
+                Button("恢复默认指标") { preview(defaults) }
+                    .disabled(defaults.count != 6 || rows == defaults)
+                if custom.count == 6 {
+                    Button("切回自定义") { preview(custom) }.disabled(isCustom)
+                }
+                Spacer()
+                Text(isCustom ? "自定义六维" : (rows == commerce ? "电商六维" : "通用六维"))
+                    .foregroundColor(.bossAccent)
+            }
             ScrollView {
                 VStack(spacing: 14) {
                     ForEach(rows.indices, id: \.self) { index in
@@ -300,33 +328,25 @@ struct CriteriaEditor: View {
             }
             if !failure.isEmpty { Text(failure).foregroundColor(.red) }
             HStack {
-                Button("恢复默认指标") { resetting = true }
                 Spacer()
                 if saving { ProgressView().controlSize(.small) }
                 Button("取消") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("保存指标") { save() }.keyboardShortcut(.defaultAction)
             }
         }
-        .padding(24).frame(width: 680, height: 500)
+        .padding(24).frame(width: 680, height: 540)
         .disabled(saving).interactiveDismissDisabled(saving)
-        .confirmationDialog("恢复全部六项默认指标？已生成的报告将保留原评分。",
-                            isPresented: $resetting, titleVisibility: .visible) {
-            Button("恢复默认指标") { save(reset: true) }
-            Button("取消", role: .cancel) {}
-        }
     }
 
-    private func save(reset: Bool = false) {
+    private func save() {
         guard !saving else { return }
         saving = true
         failure = ""
         Task { @MainActor in
             defer { saving = false }
             do {
-                let dimensions: [[String: String]]
-                if reset { dimensions = [] }
-                else { dimensions = try rows.map { try $0.fields() } }
-                guard reset || (dimensions.count == 6 && Set(dimensions.compactMap { $0["name"] }).count == 6) else {
+                let dimensions = try rows.map { try $0.fields() }
+                guard dimensions.count == 6, Set(dimensions.compactMap { $0["name"] }).count == 6 else {
                     throw DashboardFailure("请填写六个不同的指标名称。")
                 }
                 try await client.post("/api/settings", ["dimensions": dimensions])

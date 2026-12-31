@@ -1,7 +1,8 @@
 /* 六维能力与档案联动 */
 .radar-panel{display:grid;grid-template-columns:minmax(365px,49%) 1fr}
 .radar-plot{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:19px 21px 15px;border-right:1px solid var(--line)}
-.plot-heading{width:100%;display:flex;align-items:center;justify-content:space-between}
+.plot-heading{width:100%;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.skill-score{color:var(--accent-ink);font-size:16px}
 .radar{display:block;width:100%;max-height:clamp(300px,37vh,400px);overflow:visible}
 .radar.art{position:absolute;inset:0;width:100%;height:100%;max-height:none}
 .axis{cursor:pointer;outline:0}
@@ -30,6 +31,8 @@
 .bar i{display:block;height:100%;background:linear-gradient(100deg,var(--accent),var(--blue))}
 .advice{color:var(--accent-ink);display:flex;gap:9px;align-items:baseline}
 .advice .icon{transform:translateY(2px);color:var(--accent)}
+.presets{margin-bottom:10px}
+.presets [aria-pressed=true]{color:var(--accent-ink);border-color:var(--accent);background:var(--accent-soft)}
 .dimensions{margin:15px 0}
 .dimensions>div{display:grid;grid-template-columns:22px minmax(100px,25%) 1fr;align-items:center;gap:10px;margin:8px 0}
 .dimensions>div>span{font-size:11px;color:var(--accent-ink)}
@@ -72,7 +75,15 @@
 .down{color:var(--gold)}
 .audio{display:flex;flex-wrap:wrap;gap:8px 14px;font-size:12px;color:var(--muted);margin:11px 0}
 #compare small{margin-top:10px}
-.report-text,.ask{margin-top:20px;font-size:14px}
+.report-text,.ask,.commerce{margin-top:20px;font-size:14px}
+.commerce .section{flex-wrap:wrap}
+.commerce .list-wrap{max-height:340px}
+.commerce th{position:sticky;top:0;z-index:1}
+.commerce td{padding-block:10px}
+.commerce>small{margin-top:10px}
+.commerce .product-name,.minute-quote,.minute-quote .btn{min-width:10em;max-width:25em;white-space:normal;text-align:left;overflow-wrap:anywhere}
+.figures{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:12px}
+.figures b{font-size:18px}
 .report-text p,.finding p{line-height:1.85;color:var(--body);margin:9px 0;white-space:pre-line}
 .report-text .finding,.report-text details{border-top:1px solid var(--line);padding:18px 0;margin-top:14px}
 .report-text h3{margin:16px 0 8px}
@@ -86,7 +97,7 @@ table{border-collapse:collapse;width:100%;text-align:right;white-space:nowrap;fo
 th,td{padding:14px 13px}
 th{background:var(--rail);color:var(--dim);font-size:12px;font-weight:500}
 td:first-child,th:first-child{text-align:left}
-tbody tr{cursor:pointer}
+#ranking tbody tr{cursor:pointer}
 tbody tr.selected,.devices button.selected{background:var(--accent-soft)}
 tbody .selected .identity{color:var(--accent-ink)}
 #ranking>.section{margin-top:26px}

@@ -119,7 +119,7 @@ struct ReviewActionSheet: View {
                 TextField("首条互动偏移秒数", text: $offset).textFieldStyle(.roundedBorder)
                 if !valid { Text("偏移量应在 ±604800 秒内。").foregroundColor(.orange) }
             } else {
-                Text("表格应包含相对录像开始的时间和至少一项指标，如在线人数或支付订单。导入后，以表格中的同名指标为准。")
+                Text("表格需含相对录像开始的时间和至少一项指标。同名指标以表格为准。按商品分析请加“商品名称”列，计算投流 ROI 请在同一行填写“千川消耗”和“千川支付金额”的分时增量。")
             }
             if settings["codex_enabled"].bool { sharingNotice }
             else { Text("自动复盘已关闭，导入后将在本机重新处理。").foregroundColor(.bossMuted) }
@@ -137,7 +137,8 @@ struct ReviewActionSheet: View {
     private var sharingNotice: some View {
         let frames = settings["images_enabled"].bool ? "和抽取的关键帧" : ""
         let screening = settings["deepseek_enabled"].bool ? "DeepSeek 会先接收转写文字和片段编号，单独计费。" : ""
-        return Text(screening + "联网复盘会使用 Codex 额度，并发送话术、时间码、统计数据、音频特征、六维标准\(frames)。请确认已获素材使用授权。")
+        return Text(screening + "联网复盘会使用 Codex 额度，并发送话术、时间码、统计数据、音频特征、六维标准\(frames)。"
+                    + ReviewFormat.commerceNotice + "请确认已获素材使用授权。")
             .font(.callout).foregroundColor(.bossMuted).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
     }
 }

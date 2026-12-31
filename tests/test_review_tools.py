@@ -14,7 +14,9 @@ from PIL import Image
 
 from boss_dashboard import ai, analytics, codex_bridge, codex_client, credentials, deepseek, review
 from boss_dashboard.codex_tools import create_server
-from boss_dashboard.criteria import DIMENSIONS
+from boss_dashboard import exports, review_skill
+from boss_dashboard.criteria import COMMERCE_DIMENSIONS, DIMENSIONS
+from boss_dashboard.dashboard import Dashboard
 from boss_dashboard.db import Database
 from boss_dashboard.models import Anchor
 
@@ -160,6 +162,7 @@ def test_cli_json_utf8_when_parent_uses_legacy_encoding(archive):
         return json.loads(run.stdout.decode("utf-8"))
 
     assert invoke("list")["sessions"][0]["anchor"] == "测试主播"
+    assert invoke("weekly", "--anchor-id", "1")["current"]["sessions"] == 1
     material = invoke("materials", str(sid))
     payload = {k: material[k] for k in ("job_id", "batch")}
     payload["result"] = result_for(material)
@@ -268,7 +271,9 @@ def test_mcp_tools_round_trip(archive, monkeypatch):
         async with create_connected_server_and_client_session(create_server(tools.root)) as client:
             registered = {t.name: t for t in (await client.list_tools()).tools}
             assert set(registered) == {"review_status", "list_sessions", "review_materials",
-                                       "submit_review", "read_report"}
+                                       "submit_review", "read_report", "weekly_report"}
+            weekly = await client.call_tool("weekly_report", {"anchor_id": 1})
+            assert weekly.structuredContent["current"]["sessions"] == 1
             assert {name for name, t in registered.items() if not t.annotations.readOnlyHint} == {"submit_review"}
             status = await client.call_tool("review_status", {})
             assert status.structuredContent["sessions"] == {"pending_review": 1}
@@ -292,3 +297,56 @@ def test_mcp_tools_round_trip(archive, monkeypatch):
             assert (await client.call_tool("list_sessions", {})).structuredContent["sessions"] == []
 
     asyncio.run(exercise())
+
+def test_commerce_skill_select_restore_and_publish(archive):
+    db, tools, sid, folder = archive
+    dashboard = Dashboard(db, MagicMock())
+    custom = [dict(d, name=f"自定{i}") for i, d in enumerate(DIMENSIONS)]
+    for axes in [custom, DIMENSIONS, COMMERCE_DIMENSIONS]:
+        asyncio.run(dashboard.settings({"dimensions": axes}))
+    assert db.settings()["custom_dimensions"] == custom
+    db.configure(full_review=False)
+    analytics.save_json(folder / "经营数据.json", [
+        dict(time=0, online=1, comments=1, spend=0, ad_gmv=0),
+        dict(time=2, online=4, comments=2, spend=10, ad_gmv=25, gmv=150),
+        *[dict(time=2, product=f"杯子<{i}>", gmv=10*i, views=10, clicks=1) for i in range(5)],
+    ])
+    db.request_processing(sid, manual=True)
+    asyncio.run(review.process(db, sid))
+    material = tools.materials(sid)
+    assert material["instructions"] == review_skill.INSTRUCTIONS and "不得建议虚构库存" in material["instructions"]
+    assert "minutes" not in material["commerce"] and len(material["commerce"]["products"]) == 3
+    assert material["commerce"]["funnel"]["gmv"] == 150
+    assert "投流" in material["samples"][0]["evidence"]
+    assert [s["line"] for s in material["samples"][:2]] == [0, 1]
+    answer = result_for(material)
+    answer["findings"][0].update(kind="高光")
+    answer["radar"][0]["score"] = 95
+    tools.submit(sid, material["job_id"], 1, answer)
+    report = tools.report(sid)["report"]
+    assert report["skill"] == dict(name="老板看台复盘", profile="电商六维", rated=6, score=82.5)
+    assert "commerce" not in report["statistics"]
+    assert report["commerce"]["minutes"][0]["quote"] == "原话0"
+    assert len(report["commerce"]["products"]) == 5
+    assert tools.weekly(1)["current"]["ad_roi"] == 2.5
+    with pytest.raises(ValueError, match="主播"):
+        tools.weekly(999)
+    detail = {"session": {"id": sid}, "report": report}
+    for fmt in ("html", "md"):
+        body = exports.render(fmt, detail)[0].decode()
+        for phrase in ("电商六维", "82.5 分", "高光", "投流支付 ROI", "2.50", "杯子&lt;4&gt;"):
+            assert phrase in body
+    assert exports.render("docx", detail)[0].startswith(b"PK")
+
+
+def test_missing_opener_and_missing_adjacent_refs_do_not_get_scores(tmp_path):
+    plan = ai.prepare(tmp_path, [dict(start=180, end=182, text="点击左下角")],
+                      [], [], COMMERCE_DIMENSIONS, False)
+    material = dict(plan["parts"][0], dimensions=plan["dimensions"], batch=1)
+    result = ai.interpret(material, result_for(material))
+    assert result["findings"][0]["kind"] == "观察"
+    assert [axis["score"] for axis in result["radar"]] == [None, None, 80, 80, 80, None]
+    assert review_skill.scorecard(result["radar"])["score"] is None
+    material["samples"][0]["quote"] = ""
+    material["samples"][0]["evidence"] = {"流量": "在线 12 → 30"}
+    assert review_skill.scorecard(ai.interpret(material, result_for(material))["radar"])["rated"] == 0

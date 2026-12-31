@@ -18,6 +18,8 @@ from .streamcap_adapter import DouyinStreamSource
 def _codex_parser(parser: argparse.ArgumentParser) -> None:
     sub = parser.add_subparsers(dest="action", required=True)
     sub.add_parser("status", help="查看复盘状态")
+    weekly = sub.add_parser("weekly", help="对比最近七天和此前七天的支付与投流数据")
+    weekly.add_argument("--anchor-id", type=int, help="只查询一位主播，默认整个团队")
     sessions = sub.add_parser("list", help="列出待复盘场次")
     sessions.add_argument("--limit", type=int, default=30, help="最多返回的场次数，默认 30")
     sessions.add_argument("--all", dest="pending_only", action="store_false", help="包括历史场次")
@@ -36,6 +38,8 @@ def _codex(root: Path, args: argparse.Namespace) -> dict:
     tools = ReviewTools(root)
     if args.action == "status":
         return tools.status()
+    if args.action == "weekly":
+        return tools.weekly(args.anchor_id)
     if args.action == "list":
         return tools.list_sessions(args.limit, args.pending_only)
     if args.action == "materials":

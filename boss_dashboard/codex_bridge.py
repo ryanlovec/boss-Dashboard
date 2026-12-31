@@ -7,7 +7,7 @@ from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 
-from . import ai, analytics, codex_client, review
+from . import ai, analytics, codex_client, commerce, review, review_skill
 from .db import Database
 
 
@@ -60,8 +60,9 @@ def _batch(root: Path, db: Database, row: dict) -> tuple[Path, dict, dict]:
         if nearby:
             sample["evidence"]["动作"] = "画面 " + "、".join(nearby)
     material = dict(session_id=row["id"], job_id=job, batch=number, total_batches=len(plan["parts"]),
-                    instructions=ai.INSTRUCTIONS, schema=ai.REPORT_SCHEMA, dimensions=plan["dimensions"],
-                    samples=part["samples"], images=images)
+                    instructions=review_skill.INSTRUCTIONS, schema=ai.REPORT_SCHEMA, dimensions=plan["dimensions"],
+                    samples=part["samples"], images=images,
+                    commerce=review_skill.context(plan.get("local", {}).get("commerce", {})))
     return work, plan, material
 
 
@@ -98,11 +99,22 @@ class ReviewTools:
             raise ValueError("请将单次查询数量设在 1 至 200 之间")
         with self._connect() as db:
             rows = db.connection.execute("""SELECT s.id AS session_id, a.name AS anchor,
-                s.status,s.started_at,s.ended_at,s.review_batch AS batch,s.review_total AS total_batches,
+                a.id AS anchor_id,s.status,s.started_at,s.ended_at,s.review_batch AS batch,s.review_total AS total_batches,
                 s.error FROM live_sessions s JOIN anchors a ON s.anchor_id=a.id
                 WHERE NOT ? OR s.status='pending_review' ORDER BY s.started_at DESC,s.id DESC LIMIT ?""",
                 (pending_only, limit))
             return {"sessions": [dict(row) for row in rows]}
+
+    def weekly(self, anchor_id: int | None = None) -> dict:
+        with self._connect() as db:
+            sessions = db.recent_sessions(-1)
+            if anchor_id is not None:
+                try:
+                    db.get_anchor(_positive(anchor_id))
+                except KeyError:
+                    raise ValueError("找不到指定主播") from None
+                sessions = [s for s in sessions if s["anchor_id"] == anchor_id]
+            return {"anchor_id": anchor_id, **commerce.weekly(sessions)}
 
     def report(self, session_id: int) -> dict:
         with self._connect() as db:
@@ -136,12 +148,15 @@ class ReviewTools:
                         "total_batches": len(plan["parts"])}
             reports = [_load(work / f"结果-{index}.json") for index in range(1, batch+1)]
             final = ai.combine(plan, reports)
+            local = plan["local"]
             final.update(created_at=datetime.now().astimezone().isoformat(timespec="seconds"),
-                         statistics=plan["local"], warnings=plan["local"].get("warnings", []))
+                         statistics={k: v for k, v in local.items() if k not in ("skill", "commerce")},
+                         commerce=local.get("commerce", {}), warnings=local.get("warnings", []))
             final["findings"] = [f for f in final["findings"] if 0 <= f["time"] <= plan["duration"]]
             for axis in final["radar"]:
                 if axis["time"] is not None and not 0 <= axis["time"] <= plan["duration"]:
                     axis.update(time=None, score=None, reason="证据位置超出本场录像范围")
+            final["skill"] = review_skill.scorecard(final["radar"])
             review.publish(_folder(self.root, row), final)
             db.connection.execute("""UPDATE live_sessions SET status='completed',error=NULL,
                 attempts=0,retry_at=0,manual_review=0 WHERE id=?""", (session_id,))
@@ -153,7 +168,7 @@ async def analyze(tools: ReviewTools, session_id: int) -> None:
     material = await asyncio.to_thread(tools.materials, session_id, automatic=True)
     result = await codex_client.run(
         instructions=material["instructions"],
-        material={k: material[k] for k in ("dimensions", "samples", "batch", "total_batches")},
+        material={k: material[k] for k in ("dimensions", "samples", "batch", "total_batches", "commerce")},
         images=material["images"], schema=material["schema"])
     await asyncio.to_thread(tools.submit, session_id, material["job_id"], material["batch"],
                             result, automatic=True)

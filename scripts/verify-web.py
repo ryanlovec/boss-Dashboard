@@ -4,6 +4,7 @@ import io
 import os
 import re
 import subprocess
+import sys
 import tempfile
 import zipfile
 from contextlib import contextmanager
@@ -57,6 +58,115 @@ def serve(root):
             child.wait(timeout=15)
 
 
+def exercise_dimensions(page, url):
+    def settings():
+        return page.request.get(url + "/api/state").json()["settings"]
+
+    initial = settings()
+    commerce, defaults = initial["commerce_dimensions"], initial["default_dimensions"]
+    assert len(commerce) == len(defaults) == 6 and commerce != defaults
+    find = page.locator
+    find('#nav [href="#review"]').click()
+    editor = find("#radar [data-do=dimensions]")
+    preset = find("#sheet [data-value=commerce]")
+    reset = find("#sheet [data-value=defaults]")
+    custom = find("#sheet [data-value=custom]")
+    name = find("#sheet [name=name0]")
+    submit = find("#sheet [type=submit]")
+    editor.click()
+    preset.click()
+    expect(name).to_have_value(commerce[0]["name"])
+    page.keyboard.press("Escape")
+    assert settings()["dimensions"] == initial["dimensions"]
+    editor.click()
+    name.fill("自定义开场")
+    preset.click()
+    custom.click()
+    expect(name).to_have_value("自定义开场")
+    submit.click()
+    expect(find("#sheet")).to_be_hidden()
+    draft = settings()["dimensions"]
+    assert draft[0]["name"] == "自定义开场"
+    for button, dimensions in ((reset, defaults), (preset, commerce)):
+        editor.click()
+        button.click()
+        expect(name).to_have_value(dimensions[0]["name"])
+        expect(find("#sheet")).to_be_visible()
+        submit.click()
+        expect(find("#sheet")).to_be_hidden()
+        assert settings()["dimensions"] == dimensions
+    editor.click()
+    custom.click()
+    expect(name).to_have_value("自定义开场")
+    page.keyboard.press("Escape")
+    assert settings()["dimensions"] == commerce and settings()["custom_dimensions"] == draft
+    find('#nav [href="#home"]').click()
+    print("六维预设、取消、显式保存、还原自定义通过")
+
+
+def exercise_commerce(page):
+    find = page.locator
+    expect(find("#radar .plot-heading")).to_contain_text("老板看台复盘 Skill · 电商六维")
+    expect(find("#radar .plot-heading")).to_contain_text("0 / 6 项已评")
+    expect(find(".skill-score")).to_have_count(0)
+    expect(find("#commerce .figures b")).to_have_text(["200", "25", "12.5%", "3", "3", "¥147", "4", "¥40", "¥10"])
+    items = page.get_by_role("table", name="商品明细").locator("tbody tr")
+    expect(items).to_have_count(2)
+    expect(items.filter(has_text="甲款").locator("td")).to_have_text(["甲款", "100", "20", "20%", "2", "1", "¥49"])
+    minute = page.get_by_role("table", name="每分钟进出与原话").locator("tbody tr")
+    expect(minute.locator("td")).to_have_text(["00:00:00", "24", "18", "+6", "20", "3", "¥147", "开场"])
+    minute.get_by_role("button", name="开场").click()
+    expect(find("video")).to_have_js_property("currentTime", 1)
+    minute.get_by_role("button", name="00:00:00").click()
+    expect(find("video")).to_have_js_property("currentTime", 0)
+    desktop = page.viewport_size
+    page.set_viewport_size({"width": 390, "height": 844})
+    assert find("#view").evaluate("e => e.scrollWidth <= e.clientWidth")
+    page.set_viewport_size(desktop)
+    print("商品漏斗、投流配对、分钟进出与原话定位通过")
+
+
+def exercise_report_fixture(page, url, details):
+    # 模拟不完整和完整的模型响应，只替换浏览器读到的场次详情，未调用模型。
+    report = details["report"]
+    report.update(source="Codex", findings=[
+        dict(kind="高光", category="开场", time=1, quote="开场", observation="开场直入主题"),
+        dict(kind="改进", category="讲品", time=5, quote="商品展示", suggestion="补充具体用途"),
+    ])
+    for d in report["radar"][:5]:
+        d["score"] = 80
+    report["skill"].update(score=None, rated=5)
+    archive = url + "/api/sessions/1"
+    page.route(archive, lambda route: route.fulfill(json=details))
+    page.reload()
+    find = page.locator
+    expect(find("#radar .plot-heading")).to_contain_text("5 / 6 项已评")
+    expect(find(".skill-score")).to_have_count(0)
+    expect(find("#report h3")).to_contain_text(["话术高光", "改进建议"])
+    expect(find("#report .advice")).to_contain_text("补充具体用途")
+    find("#report .finding").filter(has_text="商品展示").get_by_role("button").click()
+    expect(find("video")).to_have_js_property("currentTime", 5)
+    report["radar"][-1]["score"] = 80
+    report["skill"].update(score=80, rated=6)
+    page.reload()
+    expect(find(".skill-score")).to_have_text("总分 80 / 100")
+    expect(find("#radar .score-shape")).to_have_count(1)
+    page.unroute(archive)
+    print("模拟报告的待评、六维总分、高光、改进和证据跳转通过")
+
+
+def exercise_weekly(page):
+    find = page.locator
+    find('#nav [href="#team"]').click()
+    for days in ("7", "30"):
+        find("#period").select_option(days)
+        expect(page).to_have_title("团队对比 · 老板看台")
+        rows = find("#weekly tbody tr")
+        expect(rows.first.locator("td")).to_have_text(["最近 7 天", "4", "¥40", "¥10", "1 / 1", "3", "¥147"])
+        expect(rows.last.locator("td")).to_have_text(["前 7 天", "—", "—", "—", "0 / 0", "—", "—"])
+    print("千川周报固定为最近 7 天对比前 7 天，缺失值留空")
+
+
 def exercise(page, url, root):
     faults = []
     page.on("pageerror", lambda error: faults.append(str(error)))
@@ -73,6 +183,7 @@ def exercise(page, url, root):
     expect(find("#view")).to_contain_text("接入第一个直播间")
     assert page.url == url + "/"
     assert not find("vite-error-overlay, webpack-dev-server-client-overlay, nextjs-portal").count()
+    exercise_dimensions(page, url)
     find("[data-do=edit]").click()
     find("#sheet [name=name]").fill("离线验收")
     for key in ("auto_monitor", "auto_record", "auto_transcribe"):
@@ -163,7 +274,9 @@ def exercise(page, url, root):
         (
             "metrics",
             "分时.csv",
-            "时间,在线人数,进场人数,支付订单,支付金额\n0,10,3,0,0\n4,28,19,1,49\n8,20,2,2,98\n",
+            "时间,在线人数,进场人数,离场人数,支付订单,支付金额,product,views,clicks,cart,spend,ad_gmv\n"
+            "0,10,3,2,0,0,甲款,40,8,0,4,8\n4,28,19,5,1,49,甲款,60,12,2,6,32\n"
+            "8,20,2,11,2,98,乙款,100,5,1,20,\n",
         ),
     ]:
         find(f"#review-status [data-do={action}]").click()
@@ -173,6 +286,7 @@ def exercise(page, url, root):
         expect(ready).to_be_visible(timeout=30000)
         expect(find(".phrases button")).to_have_count(2)
     expect(find(".summary-strip")).to_contain_text("¥147")
+    exercise_commerce(page)
     find("#metric").select_option("orders")
     expect(find("#plot circle")).to_have_count(3)
     find("#phrase").fill("商品")
@@ -202,10 +316,13 @@ def exercise(page, url, root):
     clip = page.request.get(url + "/api/sessions/1/clip?start=1&end=4")
     assert clip.ok and b"ftyp" in clip.body()[:24]
     print("通过 7 种导出入口及 3 秒视频选段")
+    exercise_report_fixture(page, url, details)
+    exercise_weekly(page)
     assert not faults, faults
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
     with tempfile.TemporaryDirectory(prefix="boss-web-") as folder:
         root = Path(folder)
         subprocess.run(

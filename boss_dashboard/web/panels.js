@@ -2,6 +2,7 @@ import {api} from './api.js'
 import {action, icon, esc, number, clock, empty, lookup, options, avatar, $, asText, metrics, stat, codexReady, codexAccess} from './ui.js'
 import {heading, search} from './views.js'
 import {radar} from './radar.js'
+import {weeklyReport} from './commerce.js'
 
 // 同一次看台会话中切换页面，仍能取回耗时较长的回答。
 const assistant={question:'',answer:'',waiting:false}
@@ -72,6 +73,7 @@ export async function team(ctx,library,days) {
       <div class="toolbar"><select id="group" aria-label="团队">${options([['','全部团队'],...groups.map(g=>[g,g])])}</select>
         <select id="sort-by" aria-label="排序">${options(keys.map(k=>[k,'按'+(metrics[k]||'场次')+'降序']))}</select>
       </div><div id="ranking"></div>
+      <div id="weekly"></div>
       <section class="surface pad ask"><h2>问 Codex</h2><p class="subtle"></p>
         <form><input placeholder="最近哪些开场话术值得复用？" name="question" required maxlength="2000" aria-label="向 Codex 提问"><button class="btn primary">发送</button></form>
         <output aria-live="polite"></output></section>`
@@ -92,18 +94,21 @@ export async function team(ctx,library,days) {
       function pick(i) {
         selected=rows[i].id
         $('#team-title').textContent=rows[i].name+' · 六维均分'
-        $('tbody .selected')?.classList.remove('selected')
+        $('#ranking tbody .selected')?.classList.remove('selected')
         $('[data-row="'+i+'"]').classList.add('selected')
         radar(ctx,$('#team-radar'),rows[i].radar,null)
       }
-      $('tbody').onclick=e=>{
+      $('#ranking tbody').onclick=e=>{
         const row=e.target.closest('[data-row]')
         if(row) pick(Number(row.dataset.row))
       }
       pick(Math.max(0,rows.findIndex(row=>row.id===selected)))
     }
     $('#group').onchange=$('#sort-by').onchange=rank
-    refresh=rank
+    refresh=()=>{
+      rank()
+      $('#weekly').innerHTML=weeklyReport(data.weekly)
+    }
     refreshAsk=setupAsk(ctx)
   }
   refresh()

@@ -8,7 +8,7 @@ from datetime import datetime
 from pathlib import Path
 from uuid import uuid4
 
-from . import ai, analytics, vision
+from . import ai, analytics, commerce, review_skill, vision
 from .db import Database
 from .recorder import StreamRecorder
 from .transcriber import LocalTranscriber
@@ -152,6 +152,9 @@ async def process(db: Database, session_id: int) -> None:
     axes = dimensions(settings["dimensions"])
     report = await asyncio.to_thread(analytics.local_report, segments, metrics, duration)
     report["radar"] = pending_radar(axes)
+    report["skill"] = review_skill.scorecard(report["radar"])
+    product_rows = await asyncio.to_thread(analytics.read_json, folder / "经营数据.json", [])
+    report["commerce"] = await asyncio.to_thread(commerce.statements, metrics, segments, duration, product_rows)
     report["warnings"] = warnings
     report["created_at"] = datetime.now().astimezone().isoformat(timespec="seconds")
     await asyncio.to_thread(publish, folder, report)

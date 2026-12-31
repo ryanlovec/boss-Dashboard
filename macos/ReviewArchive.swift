@@ -19,6 +19,15 @@ extension JSON {
 }
 
 enum ReviewFormat {
+    static let commerceNotice = "有经营数据时还会发送本场漏斗、投流统计及最多 3 款商品的名称和汇总数据。"
+
+    static func findingTitle(_ finding: JSON) -> String {
+        let kind = finding["kind"].string
+        let category = finding["category"].string
+        let label = kind == "改进" ? "改进建议" : kind
+        return [label, category].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
     static func clock(_ value: Double) -> String {
         guard value.isFinite, value >= 0 else { return "—" }
         let t = Int(value)
@@ -44,16 +53,23 @@ struct ReviewMetric: Identifiable {
         ("retention", "留存率"), ("comments", "弹幕数"), ("likes", "点赞数"),
         ("follows", "新增关注"), ("gifts", "礼物数"), ("clicks", "商品点击"),
         ("orders", "支付订单"), ("gmv", "支付金额"), ("views", "商品曝光"),
-        ("cart", "加购人数"), ("paid", "支付人数"), ("impressions", "直播曝光")
+        ("cart", "加购人数"), ("paid", "支付人数"), ("impressions", "直播曝光"),
+        ("spend", "投流消耗"), ("ad_gmv", "投流支付额")
     ].map { ReviewMetric(id: $0.0, label: $0.1) }
+
+    func display(in row: JSON) -> String {
+        guard let value = row[id].reviewNumber else { return "—" }
+        return display(value, change: id == "net_entered")
+    }
 
     func display(_ value: Double, change: Bool = false) -> String {
         if id == "duration" { return ReviewFormat.clock(value) }
         let sign = change && value > 0 ? "+" : ""
-        if id == "retention" {
+        if id == "retention" || id == "click_rate" {
             return sign + ReviewFormat.number(value * 100) + (change ? " 个百分点" : "%")
         }
-        return sign + (id == "gmv" ? "¥" : "") + ReviewFormat.number(value)
+        let currency = ["gmv", "spend", "ad_gmv", "matched_spend", "matched_ad_gmv"].contains(id)
+        return sign + (currency ? "¥" : "") + ReviewFormat.number(value)
     }
 }
 

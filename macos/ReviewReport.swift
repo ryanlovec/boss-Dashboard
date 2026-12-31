@@ -1,5 +1,28 @@
 import SwiftUI
 
+private struct ReviewSkillSummary: View {
+    let report: JSON
+
+    var body: some View {
+        let skill = report["skill"]
+        let axes = report["radar"].array
+        let rated = axes.compactMap { $0["score"].reviewNumber }.count
+        HStack(spacing: 12) {
+            if !skill["name"].string.isEmpty {
+                Text(["Skill", skill["name"].string, skill["profile"].string].filter { !$0.isEmpty }.joined(separator: " · "))
+            }
+            Text("评分覆盖 \(rated) / 6 项").monospacedDigit()
+            if axes.count == 6, rated == 6, skill["rated"].int == 6,
+               let score = skill["score"].reviewNumber, (0...100).contains(score) {
+                Text("总分 \(ReviewFormat.number(score)) / 100")
+                    .font(.headline).monospacedDigit().foregroundColor(.bossAccent)
+            } else if !skill.isNull && rated < 6 {
+                Text("六项评齐后显示总分")
+            }
+        }.font(.callout).foregroundColor(.bossMuted)
+    }
+}
+
 @MainActor
 struct ReviewOverview: View {
     @ObservedObject var store: ReviewStore
@@ -34,7 +57,6 @@ struct ReviewOverview: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 12) {
                     Text("主播能力").font(.title3.bold())
-                    Text("\(scores.count) / 6 项已评").font(.callout).foregroundColor(.bossMuted)
                     Spacer()
                     Button("编辑六维标准", action: editCriteria)
                     if !busy {
@@ -43,6 +65,7 @@ struct ReviewOverview: View {
                         }.buttonStyle(.borderedProminent).disabled(store.working)
                     }
                 }
+                ReviewSkillSummary(report: archive.report)
                 if axes.count == 6 {
                     HStack(spacing: 20) {
                         VStack(spacing: 8) {
@@ -67,6 +90,10 @@ struct ReviewOverview: View {
                 }
             }.bossCard()
             ReviewSummary(summary: archive.session["summary"])
+            if !archive.report["commerce"].isNull {
+                Button("查看本场漏斗、商品、投流及分钟话术") { store.tab = "经营分析" }
+                    .buttonStyle(.link)
+            }
             if !archive.report["overview"].string.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
@@ -150,17 +177,26 @@ private struct ReviewSummary: View {
     var body: some View {
         let fields = ReviewMetric.all.filter { summary[$0.id].reviewNumber != nil }
         if !fields.isEmpty {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 114), spacing: 14, alignment: .leading)],
-                      alignment: .leading, spacing: 16) {
-                ForEach(fields) { metric in
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(metric.label).font(.caption).foregroundColor(.bossMuted)
-                        Text(metric.display(summary[metric.id].double))
-                            .font(.system(size: 18, weight: .semibold, design: .rounded))
-                            .monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
-                    }
+            ReviewMetricGrid(fields: fields, row: summary).bossCard()
+        }
+    }
+}
+
+struct ReviewMetricGrid: View {
+    let fields: [ReviewMetric]
+    let row: JSON
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 114), spacing: 14, alignment: .leading)],
+                  alignment: .leading, spacing: 16) {
+            ForEach(fields) { metric in
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(metric.label).font(.caption).foregroundColor(.bossMuted)
+                    Text(metric.display(in: row))
+                        .font(.system(size: 18, weight: .semibold, design: .rounded))
+                        .monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
                 }
-            }.bossCard()
+            }
         }
     }
 }
@@ -179,6 +215,7 @@ struct ReviewReport: View {
                     Spacer()
                     Text(report["source"].string).foregroundColor(.bossMuted)
                 }
+                if !report["skill"].isNull { ReviewSkillSummary(report: report) }
                 if report["overview"].string.isEmpty {
                     Text(busy ? "报告会在处理完成后自动更新。" : "暂无报告，请导入文字稿或经营数据后重新复盘。")
                 } else {
@@ -216,7 +253,7 @@ struct ReviewReport: View {
             let item = rows[index]
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text(item["category"].string).font(.headline)
+                    Text(ReviewFormat.findingTitle(item)).font(.headline)
                     Spacer()
                     if let time = item["time"].reviewNumber {
                         Button { seek(time) } label: {

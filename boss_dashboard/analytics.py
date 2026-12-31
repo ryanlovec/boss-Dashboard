@@ -15,11 +15,15 @@ LABELS = {
     "comments": "弹幕数", "likes": "点赞数", "follows": "新增关注", "gifts": "礼物数",
     "clicks": "商品点击", "orders": "支付订单", "gmv": "支付金额", "retention": "留存率",
     "views": "商品曝光", "cart": "加购人数", "paid": "支付人数", "impressions": "直播曝光",
+    "spend": "投流消耗", "ad_gmv": "投流支付金额",
 }
 SUMS = set(LABELS) - {"time", "online", "retention"}
+PRODUCT_SUMS = {"views", "clicks", "cart", "orders", "paid", "gmv", "spend", "ad_gmv"}
 ALIASES = {v: k for k, v in LABELS.items()} | {k: k for k in LABELS}
 ALIASES.update({"秒": "time", "时间(秒)": "time", "时间戳": "time", "在线": "online",
-                "进场": "entered", "订单数": "orders", "商品点击人数": "clicks", "成交金额": "gmv"})
+                "进场": "entered", "订单数": "orders", "商品点击人数": "clicks", "成交金额": "gmv",
+                "千川消耗": "spend", "千川支付金额": "ad_gmv", "商品曝光人数": "views",
+                "商品": "product", "商品名称": "product", "product": "product"})
 
 
 def read_json(path: Path, default):
@@ -87,10 +91,13 @@ def read_table(path: Path) -> list[dict]:
     result = []
     for number, cells in enumerate(rows, 2):
         values = {k: v for k, v in zip(columns, cells) if k and v not in ("", None, "-", "—")}
+        product = str(values.pop("product", "")).strip()
         if not values or set(values) == {"time"}:
             continue
         try:
             row = {"time": seconds(values.pop("time"))}
+            if product:
+                row["product"] = product
             for key, value in values.items():
                 raw = str(value).strip().replace(",", "")
                 num = float(raw.rstrip("%"))
@@ -130,30 +137,90 @@ def aggregate(events: Iterable[dict], origin: float | None = None, offset: float
     return [r for _, r in sorted(bins.items()) if len(r) > 1]
 
 
+def paired_totals(rows: list[dict], base: str, value: str) -> tuple[float | None, float | None, int]:
+    """比率只用同时观测到两项且分母有效的数据，保留明确的零支付、零点击。"""
+    bases, values = [], []
+    for row in rows:
+        denominator = row.get("matched_" + base, row.get(base))
+        numerator = row.get("matched_" + value, row.get(value))
+        if denominator is not None and denominator > 0 and numerator is not None:
+            bases.append(denominator)
+            values.append(numerator)
+    if not bases:
+        return None, None, 0
+    return round(math.fsum(bases), 2), round(math.fsum(values), 2), len(bases)
+
+
+def _merge(target: dict, row: dict, increments: set) -> None:
+    for key, value in row.items():
+        if key in ("time", "product") or value is None:
+            continue
+        target[key] = target.get(key, 0) + value if key in increments else value
+
+
+def room_points(rows: list[dict]) -> list[dict]:
+    """同一时点，全场行逐项优先。明细中的房间数据只取末次，商品增量才相加。"""
+    grouped = defaultdict(list)
+    for row in rows:
+        grouped[row["time"]].append(row)
+    points = []
+    for t, group in sorted(grouped.items()):
+        if len(group) == 1 and not group[0].get("product"):
+            points.append(group[0])
+            continue
+        room, details = {}, {}
+        products = []
+        for row in group:
+            if row.get("product"):
+                products.append(row)
+                _merge(details, row, PRODUCT_SUMS)
+            else:
+                _merge(room, row, SUMS)
+        point = {"time": t, **details, **room}
+        # 折叠明细前配对，防止把甲商品的曝光与乙商品的点击，或全场与单品混算。
+        for base, value in (("views", "clicks"), ("spend", "ad_gmv")):
+            if base in point and value in point and (base not in room or value not in room):
+                paired_base, paired_value, _ = paired_totals(products, base, value)
+                point["matched_" + base] = paired_base
+                point["matched_" + value] = paired_value
+        points.append(point)
+    return points
+
+
 def metrics_for(directory: Path) -> list[dict]:
     explicit = read_json(directory / "经营数据.json", [])
     recorded = read_json(directory / "互动数据.json", [])
     # A manual export replaces the corresponding signal, never sum two copies.
     manual_keys = {k for row in explicit for k in row} - {"time"}
-    combined = {}
-    for data, exclude in ((recorded, manual_keys), (explicit, set())):
-        for row in data:
-            t = row["time"]
-            item = combined.setdefault(t, {"time": t})
-            for key, value in row.items():
-                if key in exclude or key == "time" or value is None:
-                    continue
-                item[key] = item.get(key, 0) + value if key in SUMS else value
-    return [r for _, r in sorted(combined.items()) if len(r) > 1]
+    combined = []
+    for row in recorded:
+        item = {k: v for k, v in row.items() if k not in manual_keys and v is not None}
+        if len(item) > 1:
+            combined.append(item)
+    return room_points(combined + explicit)
+
+
+def totals(rows: list[dict], keys: Iterable[str]) -> dict:
+    result = {}
+    for k in keys:
+        values = [r[k] for r in rows if r.get(k) is not None]
+        result[k] = round(math.fsum(values), 2) if values else None
+    return result
 
 
 def summarize(rows: list[dict], duration: float) -> dict:
-    online = [r["online"] for r in rows if "online" in r]
+    if any(r.get("product") for r in rows):
+        rows = room_points(rows)
+    online = [r["online"] for r in rows if r.get("online") is not None]
     summary = {"duration": round(duration, 2), "peak_online": max(online, default=None),
                "avg_online": round(sum(online) / len(online), 1) if online else None}
-    for k in SUMS:
-        values = [r[k] for r in rows if k in r]
-        summary[k] = round(sum(values), 2) if values else None
+    summary.update(totals(rows, SUMS))
+    spend, revenue, count = paired_totals(rows, "spend", "ad_gmv")
+    net = [r["entered"] - r["left"] for r in rows
+           if r.get("entered") is not None and r.get("left") is not None]
+    summary.update(matched_spend=spend, matched_ad_gmv=revenue, matched_points=count,
+                   ad_roi=revenue / spend if spend else None,
+                   net_entered=round(math.fsum(net), 2) if net else None)
     return summary
 
 

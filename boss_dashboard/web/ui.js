@@ -114,17 +114,18 @@ export const status = code => `<span class="status ${esc(code)}">${esc(statuses[
 export const sessionBusy = code => ['recording','queued','processing','reviewing'].includes(code)
 export const codexReady = h => h.codex && h.codex_login
 export const codexAccess = h => !h.codex ? '请先安装 Codex CLI' : '请用 ChatGPT 账号登录 Codex CLI'
-export const sharedMaterials = c => '话术、时间码、统计数据、音频特征和六维标准' + (c.images_enabled ? '，以及抽取的关键帧' : '')
+export const sharedMaterials = c => '话术、时间码、统计数据、漏斗汇总、最多前三款商品的名称与汇总、音频特征和六维标准' + (c.images_enabled ? '，以及抽取的关键帧' : '')
   + (c.deepseek_enabled ? '。DeepSeek 也会接收转写文字和片段编号，单独计费' : '')
 export const anchorStatus = (state, a) => !a.room_url ? 'local' :
   !a.auto_monitor || !state.monitoring ? 'paused' : a.monitor_status || 'unknown'
 export const metrics = {
-  duration:'时长', online:'在线人数', peak_online:'峰值在线', avg_online:'平均在线', entered:'进场', left:'离场',
-  comments:'评论', likes:'点赞', follows:'关注', gifts:'礼物', clicks:'点击', orders:'订单', gmv:'成交额', retention:'留存率', views:'商品曝光', cart:'加购', paid:'支付人数', impressions:'直播曝光'
+  duration:'时长', online:'在线人数', peak_online:'峰值在线', avg_online:'平均在线', entered:'进场', left:'离场', net_entered:'净增',
+  comments:'评论', likes:'点赞', follows:'关注', gifts:'礼物', clicks:'点击', orders:'订单', gmv:'成交额', retention:'留存率', views:'商品曝光', cart:'加购', paid:'支付人数', impressions:'直播曝光',
+  spend:'投流消耗', ad_gmv:'投流支付额'
 }
 export const stat = (key, value) => key === 'duration' ? clock(value) :
-  key === 'retention' && Number.isFinite(value) ? number(value*100)+'%' :
-  (key === 'gmv' && Number.isFinite(value) ? '¥' : '') + number(value)
+  ['retention','click_rate'].includes(key) && Number.isFinite(value) ? number(value*100)+'%' :
+  (['gmv','spend','ad_gmv','matched_spend','matched_ad_gmv'].includes(key) && Number.isFinite(value) ? '¥' : '') + number(value)
 export const options = (rows, selected) => rows.map(([value, text]) =>
   `<option value="${esc(value)}" ${value == selected ? 'selected' : ''}>${esc(text)}</option>`).join('')
 export const asText = value => Array.isArray(value) ? value.join(' · ') :

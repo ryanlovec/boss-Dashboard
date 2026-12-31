@@ -15,6 +15,8 @@ def verify(base):
         state = json.load(response)
     assert not state["anchors"] and not state["sessions"]
     assert len(state["settings"]["dimensions"]) == 6
+    assert len(state["settings"]["commerce_dimensions"]) == 6
+    assert state["settings"]["commerce_dimensions"][0]["name"] == "钩子力"
     assert not state["settings"]["deepseek_enabled"]
     for tool in ("ffmpeg", "ffprobe", "streamget", "mlx_whisper"):
         assert state["health"][tool], tool

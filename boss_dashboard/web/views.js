@@ -134,7 +134,7 @@ export function settings(s) {
     ${field('frame_interval','关键帧间隔',1,120,'秒')}
     ${field('dycast_port','Dycast 端口（填 0 关闭）',0,65535,'')}
     <h2>Codex 复盘</h2>
-    <p class="subtle">复盘使用本机已登录的 ChatGPT 账号及其 Codex 额度。发送话术、时间码、统计数据、音频特征和六维标准，不发送整段录像。请只处理已获授权的材料。</p>
+    <p class="subtle">复盘使用本机已登录的 ChatGPT 账号及其 Codex 额度。发送${sharedMaterials(c)}，不发送整段录像。请只处理已获授权的材料。</p>
     <label class="setting"><span>自动复盘<small>下播、导入录像或补充材料后，自动生成六维评价和改进建议。开启时也会处理待复盘场次。关闭后仍可手动复盘和提问。</small></span>${toggle('codex_enabled','自动复盘',c.codex_enabled)}</label>
     <label class="setting"><span>允许向 Codex 发送关键帧<small>供镜头表现分析使用。关闭后，抽取的画面只保留在本机。</small></span>${toggle('images_enabled','允许向 Codex 发送关键帧',c.images_enabled)}</label>
     <label class="setting"><span>分段复盘<small>按时段分别分析再汇总，适合长场次。会花费更多时间和 Codex 额度。</small></span>${toggle('full_review','分段复盘',c.full_review)}</label>

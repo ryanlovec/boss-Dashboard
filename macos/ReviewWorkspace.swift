@@ -104,6 +104,8 @@ private struct ReviewSessionPage: View {
                         case "录像与话术":
                             ReviewEvidence(store: store, archive: archive, busy: busy)
                                 .task(id: store.generation) { await store.readAnalysis() }
+                        case "经营分析":
+                            ReviewCommerce(data: archive.report["commerce"], seek: store.showEvidence)
                         case "复盘报告":
                             ReviewReport(archive: archive, busy: busy, seek: store.showEvidence)
                         default:
@@ -173,9 +175,9 @@ private struct ReviewSessionPage: View {
                 .fixedSize()
             Spacer(minLength: 0)
             Picker("复盘视图", selection: $store.tab) {
-                ForEach(["六维复盘", "录像与话术", "复盘报告"], id: \.self) { Text($0).tag($0) }
+                ForEach(["六维复盘", "录像与话术", "经营分析", "复盘报告"], id: \.self) { Text($0).tag($0) }
             }
-            .pickerStyle(.segmented).labelsHidden().frame(width: 254)
+            .pickerStyle(.segmented).labelsHidden().frame(width: 334)
             Spacer(minLength: 0)
             if store.working {
                 ProgressView().controlSize(.small)

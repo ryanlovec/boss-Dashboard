@@ -62,10 +62,38 @@ def _stats(detail: dict) -> list[tuple[str, str]]:
     for key, label in labels.items():
         value = values.get(key)
         if key != "time" and _number(value):
-            formatted = (f"{value:,.2f} 元" if key == "gmv" else
+            formatted = (f"{value:,.2f} 元" if key in {"gmv", "spend", "ad_gmv"} else
                          f"{value:.1%}" if key == "retention" else f"{value:,g}")
             pairs.append((label, formatted))
     return pairs
+
+
+def _commerce(data: dict):
+    funnel = data.get("funnel", {})
+    products = data.get("products", [])
+    rows = []
+    if _number(funnel.get("click_rate")):
+        rows.append(("配对商品点击率", f"{funnel['click_rate']:.1%}"))
+    if funnel.get("net_entered") is not None:
+        rows.append(("配对净进场", f"{funnel['net_entered']:+g}"))
+    if _number(funnel.get("ad_roi")):
+        rows += [("配对投流消耗", f"{funnel['matched_spend']:,.2f} 元"),
+                 ("配对投流支付", f"{funnel['matched_ad_gmv']:,.2f} 元"),
+                 ("投流支付 ROI", f"{funnel['ad_roi']:.2f}")]
+    elif any(_number(funnel.get(k)) for k in ("spend", "ad_gmv")):
+        rows.append(("投流支付 ROI", "缺少同一时段、同一口径的支付和正消耗"))
+    if rows or products:
+        yield "h2", "经营分析"
+    if rows:
+        yield "stats", rows
+    if products:
+        yield "h3", f"商品明细　按成交额列出 {min(10, len(products))}/{len(products)} 款"
+        for p in products[:10]:
+            values = [f"{label} {p[k]:,g}" for k, label in
+                      (("views", "曝光"), ("clicks", "点击"), ("orders", "订单")) if _number(p.get(k))]
+            if _number(p.get("gmv")):
+                values.append(f"成交 {p['gmv']:,.2f} 元")
+            yield "p", "　".join([_text(p["product"]), *values])
 
 
 def _blocks(detail: dict):
@@ -77,6 +105,9 @@ def _blocks(detail: dict):
     yield "meta", " 至 ".join(d for d in dates if d) or "场次时间未记录"
     if report.get("source"):
         yield "meta", "分析来源　" + _text(report["source"])
+    if skill := report.get("skill"):
+        total = _score(skill) if _number(skill.get("score")) else "总分待评"
+        yield "meta", f"{_text(skill['profile'])}　已评 {skill['rated']}/6　{total}"
     yield "lead", _text(report.get("overview")) or "本场还没有生成复盘结论。"
     if report.get("coverage"):
         yield "meta", _text(report["coverage"])
@@ -90,6 +121,7 @@ def _blocks(detail: dict):
         yield "p", "未采集到分时数据，暂时无法对照话术前后的变化。"
     else:
         yield "trends", detail["metrics"]
+    yield from _commerce(report.get("commerce") or {})
     axes = report.get("radar") or []
     if axes:
         yield "h2", "维度评估"
@@ -105,7 +137,8 @@ def _blocks(detail: dict):
     if not report.get("findings"):
         yield "p", "本场暂无可核对的关键片段。"
     for item in report.get("findings") or []:
-        yield "h3", f"{_clock(item.get('time'))}　{_text(item.get('category'))}"
+        label = " · ".join(_text(item[k]) for k in ("kind", "category") if item.get(k))
+        yield "h3", f"{_clock(item.get('time'))}　{label}"
         if item.get("quote"):
             yield "quote", _text(item["quote"])
         for key, label in (("observation", "观察"), ("evidence", "依据"), ("suggestion", "建议")):

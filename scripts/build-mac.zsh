@@ -37,6 +37,7 @@ if (( ! local_mode )); then
     /bin/mkdir -p "$resources/scripts"
     /bin/cp pyproject.toml LICENSE "$resources/"
     /bin/cp scripts/start-mac.command "$resources/scripts/"
+    /usr/bin/ditto .agents/skills/boss-live-review "$resources/.agents/skills/boss-live-review"
     print -r -- "$build" > "$resources/BUILD_ID"
     for item in boss_dashboard/**/*.py(.N) boss_dashboard/web/**/*.(html|js|css|svg|woff|woff2)(.N); do
         /bin/mkdir -p "$resources/${item:h}"

@@ -1,6 +1,6 @@
 [project]
 name = "boss-dashboard"
-version = "0.4.0"
+version = "0.5.0"
 description = "老板看台 Boss Dashboard core service"
 requires-python = ">=3.10"
 dependencies = [
@@ -23,6 +23,10 @@ include = ["boss_dashboard*"]
 
 [tool.setuptools.package-data]
 boss_dashboard = ["web/*", "web/**/*"]
+
+[tool.setuptools.data-files]
+"share/boss-dashboard/boss-live-review" = [".agents/skills/boss-live-review/SKILL.md", ".agents/skills/boss-live-review/NOTICES.md"]
+"share/boss-dashboard/boss-live-review/agents" = [".agents/skills/boss-live-review/agents/openai.yaml"]
 
 [project.scripts]
 boss-dashboard = "boss_dashboard.cli:main"

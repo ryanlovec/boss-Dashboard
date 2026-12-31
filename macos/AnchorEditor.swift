@@ -62,7 +62,7 @@ private struct IntakeNotice: View {
         let screening = settings["deepseek_enabled"].bool
             ? "DeepSeek 会先筛选文字稿和片段编号，另计 API 费用。" : ""
         let images = settings["images_enabled"].bool ? "及关键帧" : ""
-        return screening + "自动复盘会将话术、时间码、统计数据、音频特征、六维标准\(images)发送给 Codex，使用当前账号额度。"
+        return screening + "自动复盘会将话术、时间码、统计数据、音频特征、六维标准\(images)发送给 Codex，使用当前账号额度。" + ReviewFormat.commerceNotice
     }
 
     var body: some View {

@@ -2,6 +2,7 @@ import {api} from './api.js'
 import {action, tool, esc, date, number, clock, empty, lookup, options, status, $, asText, metrics, stat, sessionBusy, codexReady, codexAccess} from './ui.js'
 import {heading, reviewNotice} from './views.js'
 import {radar} from './radar.js'
+import {commerceReport} from './commerce.js'
 
 function selectSession(s,id) {
   return `<select id="pick" aria-label="切换复盘场次">${options(s.sessions.map(r=>[r.id,lookup(s,r.anchor_id)+'　'+date(r.started_at)+'　#'+r.id]),id)}</select>`
@@ -38,11 +39,17 @@ function reviewHeader(s,r,report) {
 function reportDetails(report,r) {
   const sources=report.statistics?.findings || []
   const source=report.source && !['Codex','本地统计'].includes(report.source) ? '历史报告' : report.source
+  const findings=report.findings || []
+  const sections=[
+    ['话术高光',findings.filter(f=>f.kind==='高光')],
+    ['改进建议',findings.filter(f=>f.kind==='改进')],
+    ['复盘观察',findings.filter(f=>!['高光','改进'].includes(f.kind))]
+  ]
   const placeholder=sessionBusy(r.status) ? '处理完成后，报告会自动显示在这里。' : '暂无报告，导入文字稿或经营数据后可重新分析。'
   return `<section class="surface pad report-text">
     <div class="section"><h2>复盘报告</h2><small>${esc(source)}</small></div>
     <p>${esc(report.overview || placeholder)}</p>
-    ${report.findings?.length?entries(report.findings):''}
+    ${sections.map(([title,rows])=>rows.length ? `<section><h3>${title}</h3>${entries(rows)}</section>` : '').join('')}
     ${report.actions?.length ? `<h3>下场行动</h3><ul>${report.actions.map(item=>`<li>${esc(asText(item))}</li>`).join('')}</ul>`:''}
     ${sources.length ? `<details><summary>本地统计 · ${sources.length} 条关联</summary>${entries(sources)}</details>`:''}
     ${source==='Codex' && report.coverage?`<p class="subtle">${esc(asText(report.coverage))}</p>`:''}
@@ -158,6 +165,7 @@ export async function review(ctx,id,initial) {
         <div class="section"><h3>话术前后对比</h3><select id="window" aria-label="对比时间窗口">${options([5,15,30,60,120,300].map(t=>[t,'前后各 '+t+' 秒']),span)}</select></div>
         <div id="compare"></div>` : empty('暂无文字稿，支持导入 SRT 或带时间戳的 JSON。',action('transcript','导入文字稿','file'),'file')}
       </section></div>
+      <div id="commerce"></div>
       <div id="report"></div>`
   const player=$('video',view)
   const plot=$('#plot')
@@ -208,7 +216,8 @@ export async function review(ctx,id,initial) {
     $('#review-status').innerHTML=reviewHeader(ctx.state,r,report)
     $('[data-do=export]',view).hidden=!r.has_report && !r.has_transcript
     if (!segments.length) $('.script [data-do=transcript]').hidden=sessionBusy(r.status)
-    radar(ctx,$('#radar'),report.radar,id,seek,data.previous,r.status)
+    radar(ctx,$('#radar'),report.radar,id,seek,data.previous,r.status,report.skill)
+    $('#commerce').innerHTML=commerceReport(report.commerce)
     $('#report').innerHTML=reportDetails(report,r)
   }
   showReport()
@@ -295,7 +304,7 @@ export async function review(ctx,id,initial) {
       pop(transcript?'导入带时间戳的文字稿':'导入经营数据',`<label>${transcript?'SRT 或 JSON 文件':'CSV、XLSX 或 JSONL 文件'}
         <input type="file" name="file" required accept="${transcript?'.srt,.json':'.csv,.xlsx,.jsonl'}"></label>
         ${transcript?'':'<label hidden id="offset-label">第一条互动对应的录像秒数（仅 JSONL，可为负数）<input type="number" name="offset" step="any" value="0" min="-604800" max="604800"></label>'}
-        <p class="subtle">${transcript?'JSON 需含 segments 数组，每段含 start、end 和 text。':'时间以录像开始为原点，使用秒数或时分秒。支持在线人数、进场人数、评论、商品点击和支付订单等字段。'}</p>
+        <p class="subtle">${transcript?'JSON 需含 segments 数组，每段含 start、end 和 text。':'时间以录像开始为原点，使用秒数或时分秒。表格可填写进场人数、离场人数、商品曝光、商品点击、支付订单、商品名（product）、投流消耗（spend）和投流支付额（ad_gmv）。未知值请留空。'}</p>
         ${reviewNotice(ctx.state.settings)}`,'导入',async (data,form,progress)=>{
           await api[key](id,data,progress)
           try { await reload() }

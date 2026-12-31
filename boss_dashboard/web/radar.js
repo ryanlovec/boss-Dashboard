@@ -96,16 +96,21 @@ export function drawWave(canvas, signal, settings) {
 
 export function dimensionEditor(ctx, id, index=0) {
   const {state, pop, reload} = ctx
-  const dims=state.settings.dimensions || []
+  const {dimensions:dims, commerce_dimensions:commerce, default_dimensions:defaults, custom_dimensions:custom}=state.settings
+  const presets={commerce, defaults, custom:custom?.length===6 ? custom : dims}
   pop('自定义六维能力',`
-    <p class="subtle">所有主播共用这六项指标。重新分析后，当前场次才会按新定义评分。</p>
+    <div class="actions presets" role="group" aria-label="六维预设">
+      ${commerce?.length===6 ? action('preset','电商六维',null,'small','commerce') : ''}
+      ${action('preset','自定义',null,'small','custom')}
+      ${defaults?.length===6 ? action('preset','恢复默认指标',null,'small','defaults') : ''}
+    </div>
+    <p class="subtle">可直接编辑下方指标。保存后对所有主播的新复盘生效，历史报告保持原样。</p>
     <div class="dimensions">${dims.map((d,i)=>`<div>
       <span>0${i+1}</span>
       <input name="name${i}" required maxlength="16" aria-label="维度 ${i+1} 名称" value="${esc(d.name)}">
       <textarea name="description${i}" required maxlength="500" rows="2" aria-label="维度 ${i+1} 评估说明">${esc(d.description)}</textarea>
     </div>`).join('')}</div>
-    ${id?'<label class="inline-check"><input type="checkbox" name="retry"> 保存后用 Codex 重新分析本场（使用 Codex 额度）</label>':''}
-    ${action('reset-axes','恢复默认指标','refresh','text')}`,'保存指标', async data=>{
+    ${id?'<label class="inline-check"><input type="checkbox" name="retry"> 保存后用 Codex 重新分析本场（使用 Codex 额度）</label>':''}`,'保存指标', async data=>{
       const dimensions=dims.map((_,i)=>({name:data.get('name'+i).trim(),description:data.get('description'+i).trim()}))
       if (dimensions.some(d=>!d.name||!d.description)) throw new Error('请填写每项指标的名称和评估说明')
       if (new Set(dimensions.map(d=>d.name)).size!==6) throw new Error('六项指标名称不能重复')
@@ -114,20 +119,37 @@ export function dimensionEditor(ctx, id, index=0) {
       await reload()
       return data.has('retry')?'已保存指标并提交分析':'已保存六维指标'
     })
-  $('#sheet [name=name'+index+']')?.focus()
-  $('#sheet [data-do=reset-axes]').onclick=()=>pop('恢复默认指标','<p>将恢复全部六项默认指标。已生成的历史复盘不会自动更改。</p>','恢复默认',async()=>{
-    await api.settings({dimensions:[]})
-    await reload()
-    return '已恢复默认指标'
-  })
+  const form=$('#sheet form')
+  const choices=$('.presets',form)
+  function mark(key) {
+    for (const button of choices.children) button.setAttribute('aria-pressed',String(button.dataset.value===key))
+  }
+  const matches=rows=>rows?.every((d,i)=>d.name===dims[i].name && d.description===dims[i].description)
+  mark(matches(commerce)?'commerce':matches(defaults)?'defaults':'custom')
+  $('.dimensions',form).oninput=()=>{
+    presets.custom=axes.map(i=>({name:form.elements['name'+i].value,description:form.elements['description'+i].value}))
+    mark('custom')
+  }
+  choices.onclick=event=>{
+    const key=event.target.closest('button')?.dataset.value
+    if (!key) return
+    presets[key].forEach((d,i)=>{
+      form.elements['name'+i].value=d.name
+      form.elements['description'+i].value=d.description
+    })
+    $('#error',form).textContent=''
+    mark(key)
+  }
+  form.elements['name'+index].focus()
 }
 
-export function radar(ctx, node, rows, id, seek, previous, stage) {
+export function radar(ctx, node, rows, id, seek, previous, stage, skill) {
   const baseline = previous?.radar || []
   const dims=rows?.length===6 ? rows : (ctx.state.settings.dimensions||[]).map(d=>({...d,score:null}))
   if(dims.length!==6) { node.textContent='尚无六维指标配置'; return }
   const changed=rows?.length===6 && ctx.state.settings.dimensions?.some((d,i)=>d.name!==dims[i].name||d.description!==dims[i].description)
   const count=dims.filter(measured).length
+  const scored=count===6 && skill?.rated===6 && Number.isFinite(skill.score)
   node.className='radar-panel surface'
   const pending=sessionBusy(stage)
   const remembered=id && $('.axis.active',node)?.dataset.axis
@@ -137,7 +159,10 @@ export function radar(ctx, node, rows, id, seek, previous, stage) {
   function select(i) {
     const d=dims[i], tag=rank(dims,d)
     node.innerHTML=`<section class="radar-plot">
-      <div class="plot-heading"><h2>主播能力</h2><small>${count} / 6 项已评</small></div>
+      <div class="plot-heading">
+        <div><h2>主播能力</h2>${skill?.name ? `<small>${esc(skill.name)} Skill · ${esc(skill.profile)}</small>` : ''}</div>
+        ${scored ? `<strong class="skill-score">总分 ${number(skill.score)} / 100</strong>` : `<small>${count} / 6 项已评</small>`}
+      </div>
       ${graph(dims,i,false,baseline)}
       ${baseline.length ? `<a class="previous" href="#review/${Number(previous.session_id)}">虚线为同标准上场 · ${date(previous.started_at)} ${icon('right',13)}</a>` : ''}
     </section>
