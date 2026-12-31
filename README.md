@@ -1,48 +1,67 @@
 # 老板看台 Boss Dashboard
 
-第一阶段核心后端，目标是先打通真实抖音直播流的无人值守录制和本地中文转写。
+给直播团队负责人的本地看台。在一台 Apple Silicon Mac 上监控多个直播间，录制并转写下播录像，关联关键画面、话术和经营数据。在复盘页点选六边形的一项，查看评分理由、对应的录像时间和改进建议。
 
-## 已完成的真实接口研究
+当前是 0.2 源码交付版。Mac 桌面、真机和在线服务的验证范围见 [STATUS.md](STATUS.md)。
 
-| 项目 | 许可证 | 已确认可复用能力 | 当前接入方式 |
-|---|---|---|---|
-| [StreamCap](https://github.com/ihmily/StreamCap) | Apache-2.0 | FFmpeg 录制、批量监控、循环检测、自动转码 | 复用其上游 `streamget` 的公开 Python API，并保留独立录制服务 |
-| [Dycast Desktop](https://github.com/qinant/dycast-desktop) | MIT | WebSocket 结构化消息、JSONL 录制、弹幕和房间状态 | 下一阶段接收其 WebSocket/JSONL，不复制前端代码 |
-| [iPhone-use](https://github.com/YueChen-C/iPhone-use) | MIT | USB 投屏、多设备、输入、HTTP API、MCP | 第六阶段通过独立 HTTP/MCP 适配器接入 |
+## 在 Mac 上打开
 
-StreamGet 的已确认调用链是 `DouyinLiveStream.fetch_web_stream_data(room_url, process_data=True)`，再调用 `fetch_stream_url(data, "OD")`，从返回对象读取 `record_url`、`flv_url` 或 `m3u8_url`。录制端直接使用流地址，不打开直播网页，也不依赖 iPhone。
+已拉取本仓库时，进入仓库目录执行以下命令。首次使用请准备原生 Python 3.12、FFmpeg 和 Node.js。
 
-## 第一阶段运行
-
-需要 macOS、Python 3.10+、FFmpeg 和可用的 `streamget`。Apple Silicon 上建议使用原生 arm64 Python 环境。
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -e '.[stream,transcription]'
+```zsh
+git pull --ff-only origin main
+brew install python@3.12 ffmpeg node
+zsh scripts/start-mac.command
 ```
 
-添加主播并启动无人监控。
+如果已经安装这些依赖，跳过 brew 命令。首次运行会创建项目独立环境。可选的本机应用和 DMG 打包步骤见 [MAC.md](MAC.md)。
 
-```bash
-boss-dashboard --data "$HOME/老板看台" add-anchor "主播A" "https://live.douyin.com/房间号"
-boss-dashboard --data "$HOME/老板看台" list-anchors
-boss-dashboard --data "$HOME/老板看台" probe "https://live.douyin.com/房间号"
-boss-dashboard --data "$HOME/老板看台" run
+桌面窗口与监控服务一起启动，退出窗口会停止本次录制并在下次启动时恢复待处理任务。持续监控期间保持电脑运行和联网。也可以用下列命令选择浏览器界面或后台模式，同一数据目录一次运行一个实例。
+
+```zsh
+.venv/bin/boss-dashboard serve
+# 在本机浏览器中访问 http://127.0.0.1:8765
+
+.venv/bin/boss-dashboard --data "$HOME/老板看台" run
 ```
 
-如果房间需要登录态，先通过环境变量临时注入 `sessionid`，不要把凭证写入仓库或命令历史。
+## 第一次使用
 
-```bash
-export BOSS_DASHBOARD_DOUYIN_COOKIE='sessionid=你的值'
-```
+1. **导入已有录像**。总览点“导入录像”，可新建只用于本地录像的主播。自动提取音频、分段转写、抽帧和生成统计报告。首次使用 MLX Whisper 需要下载模型。已有带时间戳的 SRT 或 JSON 可以在复盘工作台导入，原始稿和导入文件单独保留。
+2. **监控真实直播**。在主播管理填写 `https://live.douyin.com/数字房间号`，启用监控和自动录制。登录态按需通过环境变量 `BOSS_DASHBOARD_DOUYIN_COOKIE` 提供，不写入项目文件。监控走 StreamGet 和 FFmpeg 直连直播流。预览取自正在写入的 TS。断流会重新探测并在同场追加新片段。
+3. **关联经营数据**。互动消息可由 Dycast 转发或导入历史 JSONL。支付、点击、曝光、留存等数据从有权限的业务后台导出并按下方字段整理。当前未直连抖店支付或投流系统。手机控制需要独立安装和授权 iPhone Use，详见 [外部接入](INTEGRATIONS.md)。
+4. **启用 AI**。系统设置中保存 OpenAI API 密钥并打开云端复盘。密钥存于系统钥匙串，也可设置 `OPENAI_API_KEY`。设置界面可更换支持图片和结构化输出的模型。首次使用请核对账户额度。默认关闭云端和画面发送，未开启时只生成本地统计，六维评分保持待评。
+5. **回看证据**。点击评分维度、文字或图表跳转视频。可搜索话术、选择前后时间窗口、添加批注、导出片段和报告。HTML 可打印成 PDF，另支持 Word、Markdown、JSON、TXT 和 SRT。
+6. **跨场次判断**。查看团队对比、话术库和老板助手。助手引用最近的已归档材料，受输入量限制，不能替代全部历史数据查询。
 
-每场直播会保存到 `~/老板看台/直播档案/主播A/YYYY-MM-DD/HH点MM分直播/`。原始 TS、MP4、WAV、原始 JSON、TXT 和 SRT 都保留，数据库记录任务状态和错误，不自动删除原始文件。
+## 六维能力
 
-## 当前测试边界
+默认评估引流、留人、互动、转化、话术和镜头表现。可在设置或复盘工作台逐一修改名称和评判标准。保存后对新场生效，旧场可手动重新分析。恢复默认不会删除历史报告。
 
-- 已实现并可做离线单元测试：主播和场次 SQLite 归档、SRT 时间轴格式化、错误状态记录。
-- 需要真实 Mac 环境测试：抖音开播检测、直播流可用性、FFmpeg 录制、下播检测、MLX Whisper 转写速度和长时稳定性。
-- 尚未宣称完成：Dycast 实时互动接入、统一桌面 UI、iPhone 真机控制、断流归并的真实平台验证。
-- 当前没有虚构在线人数、弹幕、礼物或录制成功数据。未获取的数据应保持为空。
+分数为 AI 对有效证据的评估，范围为 0 至 100。缺失维度标为待评。镜头分析需要另行允许发送画面。上一场对比限定同一主播与相同定义，团队对比只汇总有分数的同口径维度。不同商品、投流、优惠或时段仍可能影响结果。
 
+开启云端后，每次处理、导入补充材料或手动重评都可能产生费用。快速模式最多一次请求，分段模式每次复盘可设 2 至 20 次上限。报告记录实际覆盖的文字和图片数量。分段雷达取有据片段的等权均值。图片来自抽样帧，可能遗漏连续动作。不会发送完整视频；云端接收所选原话、片段时间、统计证据、音频特征、自定义标准以及另行授权的关键帧。使用老板助手会发送问题和所选报告摘要。请只处理获得授权的素材。
+
+## 数据导入
+
+CSV 使用 UTF-8 第一行列名，XLSX 读取活动表。时间为相对录像起点的秒数或 `HH:MM:SS`。只保留实际有数据的列，未获取的数据留空，确实为零才填写 0。
+
+| 字段 | 含义 |
+| --- | --- |
+| time | 录像时间，必填 |
+| online、retention | 当前在线人数与留存率采样值，留存率填 0 到 1 的小数或百分比 |
+| entered、left、comments、likes、follows、gifts | 每个区间的进场、离场、评论、点赞、关注、礼物增量 |
+| impressions、views、clicks、cart | 直播曝光、商品曝光、商品点击、加购增量 |
+| orders、paid、gmv | 支付订单、支付人数、支付金额增量 |
+
+请使用等间隔分时数据，整场累计数不能当作增量。新导入表格替换本场上一份表格的统计输入，同一指标优先采用表格数据，避免与实时采集叠加。JSONL 第一条可识别互动对应的录像秒数默认是 0，可以输入偏移。相邻话术的时间窗会重叠，不代表每句独立产生了订单。语速来自字幕和时长，音量为整段混音声级。
+
+数据默认保存在 `~/老板看台`。原始 TS、导入原件、MP4、语音分段、逐句时间轴、抽帧、带时间码的拼图、统计与历次复盘按主播和场次保存。可用全局参数 `--data` 指定其他磁盘。不要把包含录制、密钥或用户信息的数据目录推入 Git 仓库。
+
+## 项目结构
+
+- `service.py` 和 `db.py` 负责独立监控、任务恢复、SQLite 队列和状态。
+- `streamcap_adapter.py`、`recorder.py`、`transcriber.py` 负责获取流、录制和本地转写。
+- `review.py`、`analytics.py`、`vision.py`、`voice.py`、`ai.py` 负责复盘及证据。
+- `dashboard.py` 提供看台业务接口，`server.py` 提供回环 HTTP 服务，`web/` 是本地界面，`runtime.py` 连接桌面窗口。
+- `dycast.py`、`iphone.py` 和 `exports.py` 负责外部接入和导出。

@@ -1,5 +1,7 @@
 # 老板看台项目交接 Prompt
 
+> 以下是初始核心版本的交接记录。0.2 版本当前入口见 [README.md](README.md)，Mac 拉取后运行 `zsh scripts/start-mac.command`。已实现的模块和仍需实机确认的范围见 [STATUS.md](STATUS.md) 与 [MAC.md](MAC.md)。
+
 你现在接手一个名为「老板看台 Boss Dashboard」的长期项目。请先阅读仓库根目录的 `README.md`、`STATUS.md` 和 `INTEGRATIONS.md`，再开始修改代码。
 
 ## 项目目标

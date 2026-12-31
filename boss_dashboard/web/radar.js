@@ -1,0 +1,174 @@
+import {api} from './api.js'
+import {action, clock, date, esc, icon, number, $, asText} from './ui.js'
+
+const axes = [0,1,2,3,4,5]
+const point = (i, r) => [240 + r*Math.sin(i*Math.PI/3),180 - r*Math.cos(i*Math.PI/3)]
+const hex = r => axes.map(i => point(i,r).join(',')).join(' ')
+const measured = d => Number.isFinite(d?.score)
+const length = d => 1.16*d.score
+const short = s => Array.from(String(s || '')).length > 7 ? Array.from(s).slice(0,6).join('')+'…' : s
+const rank = (dims, d) => {
+  const scores=dims.filter(measured).map(k=>k.score)
+  if (!measured(d)) return '待评'
+  if (Math.max(...scores) === Math.min(...scores)) return '已评'
+  if (Math.max(...scores) === d.score) return '相对优势'
+  if (Math.min(...scores) === d.score) return '提升重点'
+  return '已评'
+}
+
+function difference(now, previous) {
+  if (!measured(now)||!measured(previous)) return ''
+  const delta=now.score-previous.score
+  return (delta>0?'+':'')+number(delta)
+}
+
+function graph(dims, selected, art = false, baseline = []) {
+  const full = dims.every(measured)
+  const sector = selected == null ? '' : `<polygon points="240,180 ${point(selected-.5,112)} ${point(selected,124)} ${point(selected+.5,112)}" fill="url(#beam)"/>`
+  const names = axes.map(i => {
+    const d=dims[i]
+    const [x,y]=point(i,(i%3===0 ? 151 : 145))
+    const align=i%3===0?'middle':i<3?'start':'end'
+    const color=rank(dims,d)==='提升重点'?'var(--gold)':rank(dims,d)==='相对优势'?'var(--lime)':'var(--mint)'
+    const delta=difference(d,baseline[i])
+    const desc = d.name+' '+(measured(d)?number(d.score)+' 分':'待评')
+    return `<g class="axis ${i===selected?'active':''}" data-axis="${i}" role="button" tabindex="0" aria-label="${esc(desc)}" aria-pressed="${i===selected}">
+      <title>${esc(desc)}</title><path d="M240 180 L${point(i,126)}" stroke="transparent" stroke-width="22"/>
+      <rect fill="transparent" width="110" height="50" x="${x-(align==='middle'?55:align==='end'?110:0)}" y="${y-24}"/>
+      <text x="${x}" y="${y-3}" text-anchor="${align}">${esc(short(d.name))}</text>
+      <text x="${x}" y="${y+18}" text-anchor="${align}" class="value" fill="${measured(d)?color:'var(--dim)'}">${measured(d)?number(d.score):'待评'}${delta ? `<tspan dx="5" font-size="11" fill="${delta.startsWith('-')?'var(--gold)':'var(--mint)'}">${delta}</tspan>`:''}</text>
+      ${measured(d)?`<circle cx="${point(i,length(d))[0]}" cy="${point(i,length(d))[1]}" r="${i===selected?5:4}" fill="${color}" stroke="#15221e" stroke-width="2"/>`:''}
+    </g>`
+  }).join('')
+  const edge = axes.map(i=>{
+    const current=dims[i], next=dims[(i+1)%6]
+    if (!measured(current)) return ''
+    if (!measured(next) && !measured(dims[(i+5)%6])) return `<path d="M240,180L${point(i,length(current))}" stroke="var(--mint)" stroke-width="2"/>`
+    if (!measured(next)) return ''
+    return `<path d="M${point(i,length(current))}L${point(i+1,length(next))}" stroke="var(--mint)" stroke-width="2"/>`
+  }).join('')
+  return `<svg class="radar ${art?'art':''}" viewBox="0 0 480 360" role="group" aria-label="六维能力图">
+    <defs>
+      <linearGradient id="metal" x1="10%" x2="93%" y1="30%" y2="80%">
+        <stop stop-color="#ccff73"/><stop offset=".45" stop-color="#98f4ab"/><stop offset="1" stop-color="#4de0c8"/>
+      </linearGradient>
+      <linearGradient id="fill" x2=".5" y2="1">
+        <stop stop-color="#c4fa68" stop-opacity=".42"/><stop offset="1" stop-color="#5bedd1" stop-opacity=".13"/>
+      </linearGradient>
+      <radialGradient id="beam"><stop stop-color="#bbfb6c" stop-opacity=".05"/><stop offset="1" stop-color="#bbfb6c" stop-opacity=".17"/></radialGradient>
+    </defs>
+    <g fill="none" stroke="#a3b9b6" stroke-opacity=".19">
+      ${[1,2,3,4,5].map(n=>`<polygon points="${hex(n*23.2)}"/>`).join('')}
+      ${axes.map(i=>`<path d="M240 180L${point(i,116)}"/>`).join('')}
+      <polygon points="${hex(126)}" stroke-dasharray="1.5 5"/>
+    </g>
+    ${sector}
+    <g fill="none" stroke="#dbe4e7" opacity=".62" stroke-width="1.5" stroke-dasharray="4,4">
+      ${baseline.map((d,i)=>{
+        if(!measured(d))return ''
+        const next=baseline[(i+1)%6]
+        const [x,y]=point(i,length(d))
+        return `<circle cx="${x}" cy="${y}" r="3" stroke-dasharray="none"/>${measured(next)?`<path d="M${x},${y}L${point(i+1,length(next))}"/>`:''}`
+      }).join('')}
+    </g>
+    <g fill="none" stroke="url(#metal)" stroke-width="2">
+      <polygon points="${hex(126)}" stroke-dasharray="24 78 24" stroke-opacity=".77"/>
+    </g>
+    ${art ? `<g class="rotor">${Array.from({length:26},(_,i)=>`<polygon points="${hex(31+i*3.2)}" fill="none" stroke="url(#metal)" transform="rotate(${i*3.2} 240 180)" opacity="${.24+i/43}" stroke-width="1.25"/>`).join('')}</g>
+        <path d="M235 169l16 11-16 11Z" fill="var(--lime)"/>` :
+      full ? `<polygon points="${axes.map(i=>point(i,length(dims[i]))).join(' ')}" stroke="url(#metal)" stroke-width="2.2" fill="url(#fill)" class="score-shape"/>` : edge}
+    ${names}
+  </svg>`
+}
+
+export function drawWave(canvas, signal, settings) {
+  if (settings.dimensions?.length !== 6) return
+  const art=canvas.parentElement
+  art.removeAttribute('aria-hidden')
+  art.innerHTML=graph(settings.dimensions,null,true)
+  function openAxis(e) {
+    if(!e.target.closest('[data-axis]')) return
+    document.dispatchEvent(new CustomEvent('dimensions',{detail:Number(e.target.closest('[data-axis]').dataset.axis)}))
+  }
+  art.addEventListener('click',openAxis,{signal})
+  art.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' ')openAxis(e)},{signal})
+}
+
+export function dimensionEditor(ctx, id, index=0) {
+  const {state, pop, reload} = ctx
+  const dims=state.settings.dimensions || []
+  pop('自定义六维能力',`
+    <p class="subtle">所有主播共用这六项指标。重新分析后，当前场次才会按新定义评分。</p>
+    <div class="dimensions">${dims.map((d,i)=>`<div>
+      <span>0${i+1}</span>
+      <input name="name${i}" required maxlength="16" aria-label="维度 ${i+1} 名称" value="${esc(d.name)}">
+      <textarea name="description${i}" required maxlength="500" rows="2" aria-label="维度 ${i+1} 评估说明">${esc(d.description)}</textarea>
+    </div>`).join('')}</div>
+    ${id?'<label class="inline-check"><input type="checkbox" name="retry"> 保存后重新分析本场</label>':''}
+    ${action('reset-axes','恢复默认指标','refresh','text')}`,'保存指标', async data=>{
+      const dimensions=dims.map((_,i)=>({name:data.get('name'+i).trim(),description:data.get('description'+i).trim()}))
+      if (dimensions.some(d=>!d.name||!d.description)) throw new Error('请填写每项指标的名称和评估说明')
+      if (new Set(dimensions.map(d=>d.name)).size!==6) throw new Error('六项指标名称不能重复')
+      await api.settings({dimensions})
+      if (id && data.has('retry')) await api.retry(id)
+      await reload()
+      return data.has('retry')?'已保存指标并提交分析':'已保存六维指标'
+    })
+  $('#sheet [name=name'+index+']')?.focus()
+  $('#sheet [data-do=reset-axes]').onclick=()=>pop('恢复默认指标','<p>将恢复全部六项默认指标。已生成的历史复盘不会自动更改。</p>','恢复默认',async()=>{
+    await api.settings({dimensions:[]})
+    await reload()
+    return '已恢复默认指标'
+  })
+}
+
+export function radar(ctx, node, rows, id, seek, previous) {
+  const baseline = previous?.radar || []
+  const dims=rows?.length===6 ? rows : (ctx.state.settings.dimensions||[]).map(d=>({...d,score:null}))
+  if(dims.length!==6) { node.textContent='尚无六维指标配置'; return }
+  const changed=rows?.length===6 && ctx.state.settings.dimensions?.some((d,i)=>d.name!==dims[i].name||d.description!==dims[i].description)
+  const count=dims.filter(measured).length
+  node.className='radar-panel surface'
+  const pending=ctx.state.sessions.some(s=>s.id===id&&['queued','processing','recording'].includes(s.status))
+  function select(i) {
+    const d=dims[i], tag=rank(dims,d)
+    node.innerHTML=`<section class="radar-plot">
+      <div class="plot-heading"><h2>主播能力</h2><small>${count} / 6 项已评</small></div>
+      ${graph(dims,i,false,baseline)}
+      ${baseline.length ? `<a class="previous" href="#review/${Number(previous.session_id)}">虚线为同标准上场 · ${date(previous.started_at)} ${icon('right',13)}</a>` : ''}
+    </section>
+    <section class="radar-detail">
+      <div class="actions">${action('dimensions','自定义指标','settings','small')}
+        ${id&&!pending ? action('retry','重新分析','refresh','small') : ''}</div>
+      <div class="axis-title"><span class="eyebrow">0${i+1} / 06</span><h2>${esc(d.name)}</h2>
+        <span class="trait ${tag==='提升重点'?'weak':''}">${tag}</span>
+      </div>
+      <p class="subtle">${esc(d.description)}</p>
+      <div class="gauge"><b>${measured(d)?number(d.score):'—'}</b><span> / 100</span>
+        <span class="bar">${measured(d)?`<i style="width:${Math.max(0,Math.min(d.score,100))}%"></i>`:''}</span>
+      </div>
+      ${difference(d,baseline[i])?`<small>上场 ${number(baseline[i].score)} 分　·　本场变化 ${difference(d,baseline[i])} 分</small>`:''}
+      <p>${esc(asText(d.reason)||'当前材料不足，暂不评分。')}</p>
+      ${d.suggestion ? `<p class="advice">${icon('star',16)}${esc(asText(d.suggestion))}</p>` : ''}
+      ${Number.isFinite(d.time) && seek ? action('evidence','回看证据　'+clock(d.time),'play','primary small',d.time) : ''}
+      ${changed ? '<small>这是历史指标，重新分析后将采用当前配置。</small>' : ''}
+    </section>`
+    $('[data-do=dimensions]',node).onclick=()=>dimensionEditor(ctx,pending ? null : id,i)
+    const evidence=$('[data-do=evidence]',node)
+    if(evidence) evidence.onclick=()=>seek(d.time)
+  }
+  node.onclick=e=>{
+    const axis=e.target.closest('[data-axis]')
+    if(axis) select(Number(axis.dataset.axis))
+  }
+  node.onkeydown=e=>{
+    const axis=e.target.closest('[data-axis]')
+    if(!axis || !['Enter',' ','ArrowRight','ArrowLeft'].includes(e.key)) return
+    e.preventDefault()
+    const i=(Number(axis.dataset.axis)+(e.key==='ArrowRight'?1:e.key==='ArrowLeft'?-1:0)+6)%6
+    select(i)
+    $('[data-axis="'+i+'"]',node).focus()
+  }
+  const focus = dims.findIndex(d=>rank(dims,d)==='提升重点')
+  select(Math.max(0,focus < 0 ? dims.findIndex(measured) : focus))
+}
