@@ -1,4 +1,13 @@
-# 0.7.0 交付状态
+# 0.7.1 交付状态
+
+[下载 Apple Silicon 安装包](https://github.com/ryanlovec/boss-Dashboard/releases/latest/download/BossDashboard-AppleSilicon.dmg) · [构建 10.1](https://github.com/ryanlovec/boss-Dashboard/releases/tag/desktop-10.1) · [投屏排查](INTEGRATIONS.md#已发现-usb-但没有画面)
+
+手机页可在后台启动已安装的 iPhone Use，区分 USB、采集和触控状态。等待画面或短暂取图失败时自动恢复预览。可检查摄像头权限，并在确认后重启投屏。安装与配对仍需要机主授权。
+
+- [Apple Silicon 构建](https://github.com/ryanlovec/boss-Dashboard/actions/runs/52995525947)通过 174 项测试，已验证打包应用首次启动、重启后的版本确认与正常退出。公开 DMG 与构建产物一致，更新客户端下载、验签和解包 10.1 成功。
+- 本地 Chromium 和模拟手机服务联调覆盖 USB 已连接但无画面、取图失败、设备 ID 不匹配、恢复显示和单次点击。未连接真实 iPhone，机主设备的摄像头授权、投屏及输入仍需现场确认。
+
+## 0.7.0 交付状态
 
 [下载 Apple Silicon 安装包](https://github.com/ryanlovec/boss-Dashboard/releases/latest/download/BossDashboard-AppleSilicon.dmg) · [构建 7.1](https://github.com/ryanlovec/boss-Dashboard/releases/tag/desktop-7.1) · [手机连接说明](INTEGRATIONS.md#让本机-codex-操作-iphone)
 
