@@ -78,12 +78,12 @@ zsh scripts/start-mac.command
 
 ## 让 Codex 控制 iPhone
 
-在 macOS 14 或更高版本上安装并打开 [iPhone Use](https://github.com/YueChen-C/iPhone-use/releases)。用数据线接入已解锁的 iPhone，确认信任，在 iPhone Use 选择输入方式。
+在 macOS 14 或更高版本上安装 [iPhone Use](https://github.com/YueChen-C/iPhone-use/releases)，从看台「手机控制 → 启动投屏」启动后台服务。用数据线接入已解锁的 iPhone，在访达和 iPhone 上确认信任。允许 Mac 连接配件，并允许 iPhone Use 使用摄像头采集 USB 画面。若已看到单独窗口，结束手机操作后可在「投屏设置 → 重启投屏」切换到后台模式。
 
 - 蓝牙控制需要开启辅助触控，在「设置 → 辅助功能 → 触控 → 辅助触控 → 设备 → 蓝牙设备」完成配对。
 - USB 触控是实验功能，要求 iOS 17 或以上版本、兼容的 Apple Silicon 主机、开发者模式及匹配的开发者镜像。请按 [iPhone Use 指南](https://github.com/YueChen-C/iPhone-use/blob/v2.0.3/docs/user-guide.md) 检查兼容性。
 
-确认可投屏和操作后，在看台点「手机控制 → 连接 Codex」，按提示注册官方 MCP。
+若 USB 已发现设备但没有画面，请点「检查相机权限」，完成授权后重启投屏。已有画面但无法操作时，点「投屏设置 → 打开 iPhone Use 设备设置」核对输入方式和配对。确认可投屏和操作后，在看台点「手机控制 → 连接 Codex」，按提示注册官方 MCP。
 
 新开本机 Codex 会话，先说「用 iphone-use 列出设备，只有一台时看一下屏幕，先别点击」。工具可访问 iPhone Use 中的设备，截图会作为模型输入。断开无关设备，只在授权范围内使用。操作结束后，在看台可移除注册。要结束已有连接，请退出 iPhone Use。见[手机连接说明](https://github.com/ryanlovec/boss-Dashboard/blob/main/INTEGRATIONS.md#让本机-codex-操作-iphone)。
 

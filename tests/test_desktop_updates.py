@@ -3,7 +3,13 @@ import json
 import plistlib
 import zipfile
 from contextlib import closing
+from pathlib import Path
 from unittest.mock import AsyncMock, Mock
+
+try:
+    import tomllib
+except ModuleNotFoundError:
+    import tomli as tomllib
 
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
@@ -16,6 +22,12 @@ from boss_dashboard.server import application
 
 OLD = feed.Release("0.7.0", "12.1")
 NEW = feed.Release("0.7.0", "13.1")
+
+
+def test_native_and_service_versions_match():
+    project = Path(__file__).resolve().parents[1] / "pyproject.toml"
+    version = tomllib.loads(project.read_text(encoding="utf-8"))["project"]["version"]
+    assert updates.__version__ == version
 
 
 def info(release):
