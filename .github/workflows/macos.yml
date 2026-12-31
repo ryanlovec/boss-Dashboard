@@ -1,0 +1,57 @@
+name: Apple Silicon desktop
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'macos/**'
+      - 'boss_dashboard/**'
+      - 'tests/**'
+      - 'scripts/**'
+      - 'pyproject.toml'
+      - '.github/workflows/macos.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 20
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compile SwiftUI and build DMG
+        run: |
+          uname -m
+          swiftc --version
+          zsh scripts/build-mac.zsh
+          codesign --verify --strict --verbose=2 dist/mac-*/安装/*.app
+          hdiutil verify dist/mac-*/*.dmg
+      - name: Install runtime and test dependencies
+        run: |
+          command -v ffmpeg || brew install ffmpeg
+          ffprobe -version | head -n 1
+          node --version
+          python -m venv .venv
+          .venv/bin/python -m pip install -e '.[stream,transcription,dev]'
+      - name: Test service and media pipeline
+        run: .venv/bin/python -m pytest -q -rs
+      - name: Check packaged app and local service
+        run: python scripts/verify-mac.py dist/mac-*/安装/*.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BossDashboard-AppleSilicon
+          path: dist/mac-*/*.dmg
+          if-no-files-found: error
+          retention-days: 14
