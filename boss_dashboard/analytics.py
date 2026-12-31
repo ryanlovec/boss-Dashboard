@@ -3,12 +3,13 @@ from __future__ import annotations
 
 import bisect
 import csv
-import json
 import math
 import re
 from collections import defaultdict
 from pathlib import Path
 from typing import Iterable
+
+from . import json_data
 
 LABELS = {
     "time": "时间", "online": "在线人数", "entered": "进场人数", "left": "离场人数",
@@ -27,12 +28,12 @@ ALIASES.update({"秒": "time", "时间(秒)": "time", "时间戳": "time", "在�
 
 
 def read_json(path: Path, default):
-    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else default
+    return json_data.loads(path.read_text(encoding="utf-8")) if path.exists() else default
 
 
 def save_json(path: Path, value) -> None:
     temp = path.with_suffix(path.suffix + ".part")
-    temp.write_text(json.dumps(value, ensure_ascii=False, allow_nan=False), encoding="utf-8")
+    temp.write_text(json_data.dumps(value), encoding="utf-8")
     temp.replace(path)
 
 
@@ -187,15 +188,20 @@ def room_points(rows: list[dict]) -> list[dict]:
     return points
 
 
+def _metrics_file(path: Path) -> list[dict]:
+    return [{k: v for k, v in row.items() if v is not None}
+            for row in read_json(path, []) if type(row.get("time")) in (int, float)]
+
+
 def business_rows(directory: Path) -> list[dict]:
     """手工导入的列优先，避免两个来源重复记账或互相拼凑比率。"""
-    explicit = read_json(directory / "经营数据.json", [])
+    explicit = _metrics_file(directory / "经营数据.json")
     manual = {key for r in explicit for key in r} & (LABELS.keys() - {"time"})
     for pair in ({"spend", "ad_gmv"}, {"views", "clicks"}):
         if pair & manual:
             manual.update(pair)
     for source in ("douyin", "qianchuan"):
-        for row in read_json(directory / f"后台-{source}.json", []):
+        for row in _metrics_file(directory / f"后台-{source}.json"):
             values = {k: v for k, v in row.items() if k not in manual}
             if values.keys() - {"time", "product"}:
                 explicit.append(values)
@@ -204,7 +210,7 @@ def business_rows(directory: Path) -> list[dict]:
 
 def metrics_for(directory: Path) -> list[dict]:
     explicit = business_rows(directory)
-    recorded = read_json(directory / "互动数据.json", [])
+    recorded = _metrics_file(directory / "互动数据.json")
     # A manual export replaces the corresponding signal, never sum two copies.
     manual_keys = {k for row in explicit for k in row} - {"time"}
     combined = []

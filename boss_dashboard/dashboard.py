@@ -3,13 +3,13 @@ from __future__ import annotations
 
 import asyncio
 import importlib.util
-import json
 import shutil
 from dataclasses import asdict, replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from uuid import uuid4
 
+from . import json_data
 from . import analytics, codex_client, commerce, credentials, criteria, deepseek, review
 from .db import Database
 from .dycast import read_jsonl
@@ -55,20 +55,20 @@ def present(row: dict) -> dict:
             "has_report": (folder / "复盘报告.json").exists(),
             "recorded": (folder / "录制分段.json").is_file(),
             "has_frames": (folder / "frames" / "index.json").exists(),
-            "summary": json.loads(row["summary"] or "{}")}
+            "summary": json_data.loads(row["summary"] or "{}")}
 
 
 def archive_detail(row: dict, name: str, notes: list) -> dict:
     folder = Path(row["directory"])
     frames = analytics.read_json(folder / "frames" / "index.json", [])
-    segments = analytics.read_json(folder / "时间轴.json", None)
+    segments = review.archive_segments(folder)
     session = present(row)
     duration = session["summary"].get("duration")
     report = analytics.read_json(folder / "复盘报告.json", None)
     if report:
         report["warnings"] = [message for message in report.get("warnings", []) if "云端复盘" not in message]
     return {"session": session, "anchor_name": name, "notes": notes,
-            "segments": segments if segments is not None else review.load_segments(folder),
+            "segments": segments,
             "report": report,
             "frames": [{"time": f["time"], "url": f"/api/sessions/{row['id']}/frames/{f['file']}"}
                        for f in frames],
@@ -92,7 +92,7 @@ def team_report(anchors: list[Anchor], sessions: list[dict], days: int, dimensio
     for anchor in anchors:
         items = [s for s in sessions if s["anchor_id"] == anchor.id and s["summary"]
                  and datetime.fromisoformat(s["started_at"]) >= since]
-        stats = [json.loads(s["summary"]) for s in items]
+        stats = [json_data.loads(s["summary"]) for s in items]
         row = {"id": anchor.id, "name": anchor.name, "team": anchor.team, "sessions": len(items)}
         for key in (*analytics.SUMS, "duration", "peak_online", "avg_online"):
             values = [s[key] for s in stats if s.get(key) is not None]
@@ -242,7 +242,7 @@ class Dashboard:
         else:
             value = await asyncio.to_thread(analytics.read_table, file)
             target = folder / "经营数据.json"
-        duration = json.loads(row["summary"] or "{}").get("duration")
+        duration = json_data.loads(row["summary"] or "{}").get("duration")
         points = value["segments"] if action == "transcript" else value
         field = "start" if action == "transcript" else "time"
         if duration and not any(0 <= p[field] <= duration for p in points):
@@ -285,7 +285,7 @@ class Dashboard:
             report = analytics.read_json(Path(row["directory"]) / "复盘报告.json", {})
             if report:
                 context.append({"session_id": row["id"], "anchor": names[row["anchor_id"]],
-                    "started_at": row["started_at"], "summary": json.loads(row["summary"] or "{}"),
+                    "started_at": row["started_at"], "summary": json_data.loads(row["summary"] or "{}"),
                     "report": {k: report.get(k) for k in ("skill", "overview", "actions", "findings", "radar")}})
                 if len(context) == 6:
                     break

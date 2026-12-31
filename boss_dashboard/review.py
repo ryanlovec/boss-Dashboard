@@ -11,7 +11,7 @@ from uuid import uuid4
 from . import ai, analytics, coaching, commerce, motion, processing, review_skill, signals, vision
 from .db import Database
 from .recorder import StreamRecorder
-from .transcriber import LocalTranscriber
+from .transcriber import LocalTranscriber, timed_segment
 from .criteria import DIMENSIONS, dimensions
 
 
@@ -44,11 +44,20 @@ async def duration_of(video: Path) -> float:
     return value
 
 
-def load_segments(folder: Path) -> list[dict]:
+def load_segments(folder: Path, warnings: list[str] | None = None) -> list[dict]:
     for name in ("导入文字稿.json", "原始文字稿.json"):
         if (folder / name).exists():
-            return analytics.read_json(folder / name, {}).get("segments", [])
+            source = analytics.read_json(folder / name, {}).get("segments", [])
+            valid = list(filter(timed_segment, source))
+            if warnings is not None and len(valid) < len(source):
+                warnings.append(f"{len(source) - len(valid)} 条字幕时间或格式无效，已保留原稿并跳过对齐")
+            return valid
     return []
+
+
+def archive_segments(folder: Path) -> list[dict]:
+    timeline = analytics.read_json(folder / "时间轴.json", None)
+    return load_segments(folder) if timeline is None else list(filter(timed_segment, timeline))
 
 
 def event_rows(folder: Path, started: float, spans: list[dict]):
@@ -149,7 +158,7 @@ async def _process(db: Database, session: dict) -> None:
             db.update_session(session_id, transcript_path=outputs["txt"])
         except Exception as exc:
             warnings.append(f"转写未完成（{type(exc).__name__}），请检查 MLX 或导入 SRT 后重试")
-    segments = [s for s in await asyncio.to_thread(load_segments, folder) if 0 <= s["start"] <= duration]
+    segments = [s for s in await asyncio.to_thread(load_segments, folder, warnings) if s["start"] <= duration]
     if segments:
         from .voice import enrich
         processing.update("transcribe", f"正在分析 {len(segments)} 段字幕的语速和停顿")

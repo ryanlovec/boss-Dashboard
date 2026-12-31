@@ -1,10 +1,10 @@
 """本地经营复盘。全场成交与投流支付分开统计，缺失值不补零。"""
 from __future__ import annotations
 
-import json
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
+from . import json_data
 from . import analytics
 
 
@@ -90,7 +90,7 @@ def weekly(sessions: list[dict], now: datetime | None = None) -> dict:
         if not since <= start <= now:
             continue
         if isinstance(summary, str):
-            summary = json.loads(summary)
+            summary = json_data.loads(summary)
         if summary:
             (current if start >= boundary else previous).append(summary)
     return dict(current=_period(current), previous=_period(previous))

@@ -32,6 +32,7 @@ struct ReviewOverview: View {
     let settings: JSON
     let phase: String
     let busy: Bool
+    let showRetry: Bool
     let editCriteria: () -> Void
     let openSession: (Int) -> Void
 
@@ -57,7 +58,7 @@ struct ReviewOverview: View {
                     Spacer()
                     Button(action: editCriteria) { Image(systemName: "slider.horizontal.3") }
                         .help("编辑六维标准").accessibilityLabel("编辑六维标准")
-                    if !busy {
+                    if showRetry {
                         Button(phase == "pending_review" ? "启动 Codex 复盘" : "重新复盘") {
                             store.dialog = .retry
                         }.buttonStyle(.borderedProminent).disabled(store.working)

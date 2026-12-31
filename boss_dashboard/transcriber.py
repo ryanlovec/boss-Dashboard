@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-import json
+import math
 import shutil
 import tempfile
 import wave
@@ -9,7 +9,7 @@ from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import Any, Iterator
 
-from . import processing
+from . import json_data, processing
 
 
 SAMPLE_RATE = 16_000
@@ -41,9 +41,17 @@ def _new_file(path: Path) -> Iterator[Path]:
                     raise
 
 
+def timed_segment(row) -> bool:
+    if not isinstance(row, dict) or not isinstance(row.get("text"), str):
+        return False
+    start, end = row.get("start"), row.get("end")
+    return (all(type(t) in (int, float) and math.isfinite(t) for t in (start, end))
+            and 0 <= start <= end)
+
+
 def _read_result(path: Path) -> dict[str, Any]:
     try:
-        result = json.loads(path.read_text(encoding="utf-8"))
+        result = json_data.loads(path.read_text(encoding="utf-8"))
         if isinstance(result, dict) and isinstance(result.get("segments"), list):
             return result
     except ValueError:
@@ -79,11 +87,13 @@ class LocalTranscriber:
                     _audio_frames(staged)
             result = await self._transcribe_chunks(wav_path)
             with _new_file(json_path) as staged:
-                staged.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+                staged.write_text(json_data.dumps(result, indent=2), encoding="utf-8")
         segments = result["segments"]
         if not txt_path.exists():
             with _new_file(txt_path) as staged:
-                staged.write_text("\n".join(s["text"].strip() for s in segments), encoding="utf-8")
+                lines = (s["text"].strip() for s in segments
+                         if isinstance(s, dict) and isinstance(s.get("text"), str))
+                staged.write_text("\n".join(lines), encoding="utf-8")
         if not srt_path.exists():
             with _new_file(srt_path) as staged:
                 staged.write_text(_to_srt(segments), encoding="utf-8")
@@ -108,18 +118,23 @@ class LocalTranscriber:
                 if part.get("source") != source:
                     raise TranscriptionUnavailable("音频、模型或分段时长已变化，请检查原转写分段")
             else:
-                part = await asyncio.to_thread(self._recognize, wav_path, start, count)
+                part = json_data.clean(await asyncio.to_thread(self._recognize, wav_path, start, count))
                 with _new_file(checkpoint) as staged:
-                    staged.write_text(json.dumps({**part, "source": source}, ensure_ascii=False),
+                    staged.write_text(json_data.dumps({**part, "source": source}),
                                       encoding="utf-8")
             texts.append(part["text"])
             offset = start / SAMPLE_RATE
             duration = count / SAMPLE_RATE
             for segment in part["segments"]:
+                if not timed_segment(segment):
+                    # 保留无法对齐的原文，不虚构时间或让它占用第 0 秒。
+                    if isinstance(segment, dict) and isinstance(segment.get("text"), str):
+                        segments.append(dict(segment, id=len(segments), start=None, end=None))
+                    continue
                 begin = min(duration, max(0, segment["start"]))
                 end = min(duration, max(begin, segment["end"]))
                 item = dict(segment, id=len(segments), start=offset + begin, end=offset + end)
-                if "seek" in item:  # Whisper 的 mel 帧间隔为 10 毫秒
+                if type(item.get("seek")) in (int, float):  # Whisper 的 mel 帧间隔为 10 毫秒
                     item["seek"] += round(offset * 100)
                 segments.append(item)
         processing.update("transcribe", "正在合并分段文字稿", len(chunks), len(chunks))
@@ -179,7 +194,7 @@ def _audio_frames(path: Path) -> int:
 
 def _to_srt(segments: list[dict[str, Any]]) -> str:
     blocks: list[str] = []
-    for index, segment in enumerate(segments, 1):
+    for index, segment in enumerate(filter(timed_segment, segments), 1):
         start = _timestamp(float(segment.get("start", 0)))
         end = _timestamp(float(segment.get("end", 0)))
         blocks.append(f"{index}\n{start} --> {end}\n{str(segment.get('text', '')).strip()}\n")
@@ -192,4 +207,3 @@ def _timestamp(value: float) -> str:
     minutes, remainder = divmod(remainder, 60_000)
     seconds, millis = divmod(remainder, 1000)
     return f"{hours:02d}:{minutes:02d}:{seconds:02d},{millis:03d}"
-

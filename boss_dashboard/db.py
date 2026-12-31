@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-import json
 import sqlite3
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
+from . import json_data
 from .models import Anchor, LiveSession, utc_now
 
 
@@ -76,13 +76,13 @@ class Database:
         self.connection.close()
 
     def settings(self) -> dict:
-        return DEFAULTS | {row[0]: json.loads(row[1]) for row in
+        return DEFAULTS | {row[0]: json_data.loads(row[1]) for row in
                            self.connection.execute("SELECT key,value FROM preferences") if row[0] in DEFAULTS}
 
     def configure(self, **values) -> None:
         with self.connection:
             self.connection.executemany("INSERT OR REPLACE INTO preferences VALUES (?,?)",
-                                        [(k, json.dumps(v)) for k, v in values.items() if k in DEFAULTS])
+                                        [(k, json_data.dumps(v)) for k, v in values.items() if k in DEFAULTS])
 
     @staticmethod
     def _anchor(row: sqlite3.Row) -> Anchor:
@@ -135,7 +135,7 @@ class Database:
             cur = self.connection.execute(
                 """INSERT INTO live_sessions (anchor_id,started_at,status,directory,stream_url,raw_stream_json)
                    VALUES (?,?,'recording',?,'',?)""",
-                (anchor_id, started, str(directory), json.dumps(metadata, ensure_ascii=False)))
+                (anchor_id, started, str(directory), json_data.dumps(metadata)))
         return LiveSession(int(cur.lastrowid), anchor_id, started, directory, stream_url)
 
     def update_session(self, session_id: int, **values) -> None:
@@ -144,7 +144,7 @@ class Database:
         if not values.keys() <= allowed:
             raise ValueError("未知场次字段")
         fields = ",".join(f"{k}=?" for k in values)
-        args = [str(v) if isinstance(v, Path) else json.dumps(v) if isinstance(v, dict)
+        args = [str(v) if isinstance(v, Path) else json_data.dumps(v) if isinstance(v, dict)
                 else v for v in values.values()]
         with self.connection:
             self.connection.execute(f"UPDATE live_sessions SET {fields} WHERE id=?", (*args, session_id))
@@ -173,6 +173,15 @@ class Database:
 
     def recover(self) -> None:
         with self.connection:
+            # 只补跑旧版因非有限数归档失败的有录像场次。保留原有自动/手动复盘选择。
+            migration = self.connection.execute(
+                "INSERT OR IGNORE INTO preferences(key,value) VALUES ('archive_nonfinite_recovered','true')")
+            if migration.rowcount:
+                self.connection.execute("""UPDATE live_sessions SET status='queued', error=NULL,
+                    retry_at=0, attempts=0, review_job=NULL, review_batch=1, review_total=0
+                    WHERE status='error' AND video_path IS NOT NULL AND video_path<>''
+                    AND error LIKE '归档失败，Out of range float values are not JSON compliant%原始文件已保留%'""")
+
             self.connection.execute("""UPDATE live_sessions SET status='pending_review',
                 retry_at=0, error='上次复盘中断，等待 Codex 继续'
                 WHERE status='reviewing' AND review_job IS NOT NULL""")

@@ -75,6 +75,40 @@ def test_corrupt_original_is_preserved(tmp_path):
     assert original.read_bytes() == b"{"
 
 
+def test_nonfinite_whisper_metadata_and_invalid_timing(tmp_path, monkeypatch):
+    with wave.open(str(tmp_path / "audio.wav"), "wb") as audio:
+        audio.setparams((1, 2, 16000, 0, "NONE", ""))
+        audio.writeframes(bytes(32000))
+    transcriber = LocalTranscriber()
+    result = dict(text="可用文字保留文字", segments=[
+        dict(start=0, end=.8, text="可用文字", seek=float("nan"), no_speech_prob=float("nan"),
+             words=[{"probability": float("-inf")}]),
+        dict(start=.8, end=float("inf"), text="保留文字"),
+    ])
+    recognize = Mock(return_value=result)
+    monkeypatch.setattr(transcriber, "_run_mlx", recognize)
+    files = asyncio.run(transcriber.transcribe(tmp_path / "missing.mp4", tmp_path))
+    checkpoint = tmp_path / "转写分段" / "000000.json"
+    for path in [checkpoint, files["json"]]:
+        parsed = json.loads(path.read_bytes(), parse_constant=pytest.fail)
+        first, last = parsed["segments"]
+        assert first["no_speech_prob"] is None and first["words"][0]["probability"] is None
+        assert first["seek"] is None and last["end"] is None
+    assert "保留文字" in files["txt"].read_text(encoding="utf-8")
+    subtitles = files["srt"].read_text(encoding="utf-8")
+    assert "保留文字" not in subtitles and "可用文字" in subtitles
+
+    # 模拟另一台机器留下的旧版分段。恢复时原始检查点不改写，也不重跑 MLX。
+    raw = checkpoint.read_bytes().replace(b'"no_speech_prob": null', b'"no_speech_prob": NaN')
+    assert b"NaN" in raw
+    checkpoint.write_bytes(raw)
+    resumed = asyncio.run(transcriber._transcribe_chunks(tmp_path / "audio.wav"))
+    json.dumps(resumed, allow_nan=False)
+    assert resumed["segments"][0]["no_speech_prob"] is None
+    recognize.assert_called_once()
+    assert checkpoint.read_bytes() == raw
+
+
 def test_cancel_reaps_extractor(tmp_path, monkeypatch):
     process = Mock(returncode=None)
     process.communicate = AsyncMock(side_effect=[asyncio.CancelledError, (None, b"")])

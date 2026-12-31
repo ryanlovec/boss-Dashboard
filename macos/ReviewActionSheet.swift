@@ -17,7 +17,7 @@ struct ReviewActionSheet: View {
         case let .note(time): return "添加批注  ·  \(ReviewFormat.clock(time))"
         case .clip: return "导出录像片段"
         case let .supplement(_, transcript): return transcript ? "导入文字稿" : "导入经营数据"
-        case .retry: return "用 Codex 重新复盘"
+        case .retry: return "重新处理并用 Codex 复盘"
         }
     }
 
@@ -26,7 +26,7 @@ struct ReviewActionSheet: View {
         case .note: return "保存批注"
         case .clip: return "导出 MP4…"
         case .supplement: return "导入并处理"
-        case .retry: return "提交复盘"
+        case .retry: return "重新处理"
         }
     }
 
@@ -128,7 +128,7 @@ struct ReviewActionSheet: View {
             if settings["codex_enabled"].bool { sharingNotice }
             else { Text("自动复盘已关闭，导入后将在本机重新处理。").foregroundColor(.bossMuted) }
         case .retry:
-            Text("将按当前六维标准重新处理本场材料，历史报告会保留。")
+            Text("直接使用本场已保存的素材，无需重新上传。按当前六维标准复盘，保留历史报告。")
             sharingNotice
         }
     }

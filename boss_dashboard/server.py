@@ -11,7 +11,7 @@ from urllib.parse import quote
 
 from aiohttp import web
 
-from . import analytics, review
+from . import analytics, json_data, review
 from .dashboard import Dashboard
 from .iphone import IPhoneClient, IPhoneError
 from .phone_link import PhoneLink
@@ -19,6 +19,10 @@ from .phone_link import PhoneLink
 STATIC = Path(__file__).parent / "web"
 UPLOADS = {"import": {".mp4", ".mov", ".m4v", ".mkv", ".flv", ".ts", ".webm"},
            "metrics": {".csv", ".xlsx", ".jsonl"}, "transcript": {".srt", ".json"}}
+
+
+def respond(value, *, status=200):
+    return web.json_response(value, status=status, dumps=json_data.dumps)
 
 
 @web.middleware
@@ -35,11 +39,11 @@ async def local_only(request: web.Request, handler):
     except web.HTTPException:
         raise
     except sqlite3.IntegrityError:
-        response = web.json_response({"error": "该直播间已添加，请检查主播列表"}, status=409)
+        response = respond({"error": "该直播间已添加，请检查主播列表"}, status=409)
     except (TypeError, KeyError, ValueError, IPhoneError) as exc:
-        response = web.json_response({"error": str(exc)[:250] or "参数不完整"}, status=400)
+        response = respond({"error": str(exc)[:250] or "参数不完整"}, status=400)
     except Exception as exc:
-        response = web.json_response({"error": f"请求未完成（{type(exc).__name__}），请检查本机环境和配置"}, status=500)
+        response = respond({"error": f"请求未完成（{type(exc).__name__}），请检查本机环境和配置"}, status=500)
     response.headers.update({
         "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
         "Content-Security-Policy": "default-src 'self'; img-src 'self' data: blob:; "
@@ -124,29 +128,29 @@ class Routes:
     async def general(self, request):
         action = request.match_info["action"]
         if action == "state":
-            return web.json_response(await self.board.state())
+            return respond(await self.board.state())
         if action == "team":
-            return web.json_response(await self.board.team(int(request.query.get("days", 7))))
+            return respond(await self.board.team(int(request.query.get("days", 7))))
         if action == "phones":
-            return web.json_response(await self.phones.overview())
+            return respond(await self.phones.overview())
         body = await form_data(request)
         if action == "update":
-            return web.json_response(self.board.service.updates.request(body.get("action")))
+            return respond(self.board.service.updates.request(body.get("action")))
         if action == "monitor":
-            return web.json_response(await self.board.settings({"monitoring": body["enabled"]}))
+            return respond(await self.board.settings({"monitoring": body["enabled"]}))
         if action == "settings":
-            return web.json_response(await self.board.settings(body))
+            return respond(await self.board.settings(body))
         if action == "ask":
-            return web.json_response(await self.board.ask(body["question"]))
+            return respond(await self.board.ask(body["question"]))
         raise web.HTTPNotFound()
 
     async def edit(self, request):
         aid = request.match_info.get("aid")
-        return web.json_response(self.board.edit_anchor(int(aid) if aid else None, await form_data(request),
+        return respond(self.board.edit_anchor(int(aid) if aid else None, await form_data(request),
                                                          request.match_info.get("action")))
 
     async def portal(self, request):
-        return web.json_response(await self.board.service.portals.action(
+        return respond(await self.board.service.portals.action(
             int(request.match_info["aid"]), request.match_info["source"], await form_data(request)))
 
     async def preview(self, request):
@@ -176,7 +180,7 @@ class Routes:
                 data = self.board.import_video(fields["anchor_id"], file)
             else:
                 data = await self.board.supplement(int(request.match_info["sid"]), action, file, fields.get("offset", 0))
-        return web.json_response(data)
+        return respond(data)
 
     async def archive(self, request):
         sid = int(request.match_info["sid"])
@@ -186,11 +190,11 @@ class Routes:
         if action == "sync":
             self.board.editable(sid)
             self.board.service.portals.schedule(sid, manual=True)
-            return web.json_response({"ok": True})
+            return respond({"ok": True})
         if action == "retry":
             self.board.editable(sid)
             self.board.service.enqueue(sid, manual=True)
-            return web.json_response({"ok": True})
+            return respond({"ok": True})
         if action == "notes":
             data = await form_data(request)
             text = str(data["text"]).strip()
@@ -198,7 +202,7 @@ class Routes:
             if not 1 <= len(text) <= 2000:
                 raise ValueError("批注限 1 至 2000 字")
             self.board.db.add_note(sid, seconds, text)
-            return web.json_response({"ok": True})
+            return respond({"ok": True})
         if action in ("video", "clip"):
             if not row["video_path"] or not Path(row["video_path"]).is_file():
                 raise web.HTTPNotFound()
@@ -212,12 +216,12 @@ class Routes:
                 raise web.HTTPNotFound()
             return web.FileResponse(frame)
         if action == "coaching":
-            return web.json_response(await self.board.coaching(sid, int(request.query.get("span", "60"))))
+            return respond(await self.board.coaching(sid, int(request.query.get("span", "60"))))
         detail = await self.board.detail(sid)
         if action == "analysis":
             duration = detail["session"]["summary"].get("duration", 0)
             data = await asyncio.to_thread(analytics.correlations, detail["segments"], detail["metrics"], duration)
-            return web.json_response(data)
+            return respond(data)
         if "format" in request.match_info:
             from .exports import render
             fmt = request.match_info["format"]
@@ -225,7 +229,7 @@ class Routes:
             disposition = "inline" if fmt == "pdf" else "attachment"
             return web.Response(body=body, content_type=mime,
                 headers={"Content-Disposition": f"{disposition}; filename*=UTF-8''{quote(name)}"})
-        return web.json_response(detail)
+        return respond(detail)
 
     async def clip(self, request, video: Path, sid: int):
         start, end = (analytics.seconds(request.query[k]) for k in ("start", "end"))
@@ -250,7 +254,7 @@ class Routes:
             if set(body) != {"action"} or body["action"] not in ("connect", "disconnect", "open", "start"):
                 raise ValueError("不支持的手机连接操作")
             action = body["action"]
-        return web.json_response(await self.link.run(action))
+        return respond(await self.link.run(action))
 
     async def phone(self, request):
         device = request.match_info["device"]
@@ -258,7 +262,7 @@ class Routes:
             return web.Response(body=await self.phones.screenshot(device), content_type="image/jpeg")
         data = await form_data(request)
         action = data.pop("action")
-        return web.json_response(await self.phones.control(device, action, data))
+        return respond(await self.phones.control(device, action, data))
 
 
 def application(board: Dashboard) -> web.Application:
@@ -268,7 +272,7 @@ def application(board: Dashboard) -> web.Application:
             return await handler(request)
         updates = board.service.updates
         if updates.restarting:
-            return web.json_response({"error": "看台正在升级，重启后请重试"}, status=503)
+            return respond({"error": "看台正在升级，重启后请重试"}, status=503)
         updates.requests += 1
         try:
             return await handler(request)

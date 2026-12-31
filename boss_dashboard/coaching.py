@@ -1,11 +1,11 @@
 """从单场时间轴和同口径历史报告生成训练计划，不额外调用模型。"""
 from __future__ import annotations
 
-import json
 from collections import Counter, defaultdict
 from datetime import datetime
 from pathlib import Path
 
+from . import json_data
 from . import analytics, signals
 
 
@@ -100,10 +100,8 @@ def _example(record, axis):
     if t is None:
         return ""
     folder = Path(record["directory"])
-    script = analytics.read_json(folder / "时间轴.json", None)
-    if script is None:
-        from .review import load_segments
-        script = load_segments(folder)
+    from .review import archive_segments
+    script = archive_segments(folder)
     return next((s["text"] for s in script if s["start"] == t), "")
 
 
@@ -164,11 +162,9 @@ def history(current, report, sessions, anchors):
 
 def detail(current, sessions, anchors, span):
     folder = Path(current["directory"])
-    from .review import load_segments
-    segments = analytics.read_json(folder / "时间轴.json", None)
-    if segments is None:
-        segments = load_segments(folder)
-    duration = json.loads(current.get("summary") or "{}").get("duration") or 0
+    from .review import archive_segments
+    segments = archive_segments(folder)
+    duration = json_data.loads(current.get("summary") or "{}").get("duration") or 0
     report = analytics.read_json(folder / "复盘报告.json", {})
     motion = analytics.read_json(folder / "动作时间轴.json", {})
     notes = report.get("text_notes") or []

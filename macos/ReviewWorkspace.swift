@@ -69,6 +69,10 @@ private struct ReviewSessionPage: View {
 
     private var phase: String { session["status"].string }
     private var busy: Bool { ["queued", "processing", "recording", "reviewing"].contains(phase) }
+    // 归档失败时可能连场次详情都无法解码。重试只需要列表里的场次 ID。
+    private var showRecovery: Bool {
+        !busy && (phase == "error" || phase == "interrupted" || !store.loadError.isEmpty)
+    }
     private var version: [String] {
         [phase, session["report_updated"].string, session["has_video"].string,
          session["has_transcript"].string, String(store.revision)]
@@ -119,7 +123,8 @@ private struct ReviewSessionPage: View {
                             ReviewReport(archive: archive, busy: busy, seek: store.showEvidence)
                         default:
                             ReviewOverview(store: store, archive: archive, settings: context.settings,
-                                           phase: phase, busy: busy, editCriteria: context.editCriteria,
+                                           phase: phase, busy: busy, showRetry: !busy && !showRecovery,
+                                           editCriteria: context.editCriteria,
                                            openSession: select)
                         }
                     }
@@ -284,11 +289,27 @@ private struct ReviewSessionPage: View {
     @ViewBuilder private var notices: some View {
         let warnings = store.archive?.report["warnings"].array.map(\.reviewText).joined(separator: "。") ?? ""
         let message = session["error"].string.isEmpty ? warnings : session["error"].string
-        if !message.isEmpty { Label(message, systemImage: "exclamationmark.triangle").foregroundColor(.bossWarning) }
-        if !store.loadError.isEmpty {
-            HStack {
-                Text(store.loadError).foregroundColor(.bossLive)
-                Button("重新读取") { store.revision += 1 }
+        if !message.isEmpty || !store.loadError.isEmpty || showRecovery {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 6) {
+                    if !message.isEmpty {
+                        Label(message, systemImage: "exclamationmark.triangle").foregroundColor(.bossWarning)
+                    }
+                    if !store.loadError.isEmpty {
+                        Text(store.loadError).foregroundColor(.bossLive)
+                    }
+                }.textSelection(.enabled)
+                Spacer(minLength: 0)
+                if !store.loadError.isEmpty {
+                    Button("重新读取") { store.revision += 1 }.fixedSize().disabled(store.working)
+                }
+                if showRecovery {
+                    Button { store.dialog = .retry } label: {
+                        Label("重新处理", systemImage: "arrow.clockwise")
+                    }
+                    .buttonStyle(.borderedProminent).fixedSize().disabled(store.working)
+                    .help("复用本场已保存的素材，无需重新上传")
+                }
             }
         }
         if !store.actionError.isEmpty && store.dialog == nil {

@@ -118,6 +118,24 @@ def check(app, data):
             print("AppKit process exited", flush=True)
 
 
+def check_archive(app, folder):
+    support = Path.home() / "Library/Application Support/Boss Dashboard"
+    build = (app / "Contents/Resources/BUILD_ID").read_text().strip()
+    runtime = support / "runtime" / build
+    # -I 隔离检出目录和外层测试环境。复用启动器已装好的工具，不再运行引导安装。
+    source = Path(__file__).resolve().parents[1]
+    client = folder / "VerifyArchive"
+    files = [f for f in (source / "macos").glob("*.swift") if f.name != "Application.swift"]
+    subprocess.run(["/usr/bin/xcrun", "swiftc", "-parse-as-library", "-swift-version", "5",
+                    "-target", "arm64-apple-macos13.0", *files,
+                    source / "scripts/verify-archive.swift", "-o", client], check=True, timeout=240)
+    env = dict(os.environ, BOSS_DESKTOP_BUNDLE=str(app), HF_HUB_OFFLINE="1", BOSS_QA_CLIENT=str(client),
+               PATH=f"{support / 'tools/bin'}:/usr/bin:/bin:/usr/sbin:/sbin")
+    print("Checking offline recovery in the installed app runtime", flush=True)
+    subprocess.run([runtime / ".venv/bin/python", "-I", Path(__file__).with_name("verify-archive.py").resolve()],
+                   cwd=runtime, env=env, check=True, timeout=150)
+
+
 if __name__ == "__main__":
     if sys.platform != "darwin" or not os.environ.get("GITHUB_ACTIONS"):
         raise SystemExit("此检查仅用于全新 macOS CI 运行器")
@@ -130,3 +148,4 @@ if __name__ == "__main__":
         subprocess.run(["/usr/bin/codesign", "--verify", "--strict", str(expanded)], check=True)
         (folder / "data").mkdir()
         check(expanded, folder / "data")
+        check_archive(expanded, folder)
