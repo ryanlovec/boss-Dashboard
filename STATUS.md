@@ -1,4 +1,19 @@
-# 0.5 交付状态
+# 0.6 交付状态
+
+0.6 支持在专用浏览器中按主播绑定抖音或电商罗盘、巨量千川报表。下播后自动获取，按实际录制分段对齐原话和画面。数据延迟时重试，登录失效后重新绑定补采，重复获取相同内容不重做复盘。[安装说明](MAC.md) · [绑定和口径](README.md#登录一次下播后自动取数)
+
+[Apple Silicon 构建与验证](https://github.com/ryanlovec/boss-Dashboard/actions/runs/52979159626) 已通过。在 macOS 26.7.3 arm64 上使用 Swift 6.3.3 编译，完成临时签名和 DMG 校验。安装 Chromium 后 93 项自动化测试全部通过。用空白数据目录启动打包后的 AppKit 应用与本地服务，确认服务就绪。
+
+[下载 0.6 安装包](https://github.com/ryanlovec/boss-Dashboard/actions/runs/52979159626/artifacts/18336610683)，GitHub 保留至 2027 年 1 月 14 日。
+
+## 0.6 开发端验证
+
+- Windows 和 Python 3.12 运行 93 项测试通过。在本机 Chromium 上用合成网页模拟持久登录状态、详情跳转、CSV 下载、可见表格、连续分钟曲线、登录失效和多场歧义。测试没有使用真实账号。
+- 独立联调使用本地 8 秒合成录像、两句字幕、两个模拟后台。由后台任务恢复一场录制，读取两个平台各 2 行，FFmpeg 归档和抽帧，生成 3 张关键帧及带流量、停留、转化、投流和动作证据的待复盘材料。全场支付 200 元，投流支付 45 元、消耗 15 元，投流支付 ROI 3。没有导入经营表，本次联调没有调用真实模型。
+- 用分段数据检查断流空白、多来源优先级、迟到报表重试、重新绑定、同步去重与登录信息隔离。浏览器验收脚本复验了录像、导入、分钟定位、六维、导出和周报。检查了 Python wheel 内包含取数模块和专属 Skill。
+- **仍需真实账号验证**。未在真实主播后台、罗盘或千川上验证登录期限、页面结构、下载权限、数据口径与时间精度。未实测个人 Mac 上的授权弹窗、真实直播、MLX 模型、iPhone 或付费 DeepSeek。应用采用临时签名，未获 Apple 公证。
+
+## 0.5 交付记录
 
 0.5 在 Mac 原生端和浏览器端接入 [老板看台复盘 Skill](.agents/skills/boss-live-review/SKILL.md)。本地汇总经营数据、商品明细和滚动两周投流支付 ROI。Codex 根据原话、关键帧与分时指标解读高光及改进片段。支持通用六维、电商六维和自定义标准，六项都有证据才计算总分。默认关闭 DeepSeek，未新增必需的付费服务。
 
@@ -6,7 +21,7 @@
 
 [下载 0.5 安装包](https://github.com/ryanlovec/boss-Dashboard/actions/runs/52973823309/artifacts/18334871276)，GitHub 保留至 2027 年 1 月 14 日。安装说明见 [MAC.md](MAC.md)。
 
-## 0.5 开发端验证
+### 0.5 开发端验证
 
 - Windows、Python 3.12 和 FFmpeg 运行 45 项自动化测试，覆盖 CSV、XLSX、同一时间点的全场与商品去重、跨商品错配、零消耗、零支付、周报边界、评分、导出及 6 个 MCP 工具。Skill 格式检查通过，独立安装的 Python wheel 能读取同一份规则。
 - Chromium 149 用真实本地服务导入合成录像、SRT 和 CSV，核对净进场 6 人、点击率 12.5%、投流支付 ROI 4、自定义指标、时间跳转和滚动周报。浏览器中的模型报告采用模拟输入，分别检查五项有分时隐藏总分、六项齐全显示 80 分及高光和改进跳转。
@@ -15,7 +30,7 @@
 
 ## 开发者复验入口
 
-- 在独立 Python 环境安装 `.[dev,stream]` 后运行 `python -m pytest -q -rs`。请先安装 FFmpeg、ffprobe 和 Node。
+- 在独立 Python 环境安装 `.[dev,stream]` 及 FFmpeg、ffprobe、Node。用 `python -m playwright install --no-shell chromium` 安装浏览器后运行 `python -m pytest -q -rs`，检查是否有浏览器用例跳过。
 - `python scripts/verify-web.py` 需要 Playwright 和 Chromium，服务使用项目的 `.venv`。只导入临时合成素材，关闭直播监控及模型调用。
 - `python scripts/verify-codex.py --live-codex` 需要本机 Codex 的 ChatGPT 登录。该命令会把自生成的短样本提交给 Codex 并使用账号额度，不会访问个人档案或调用 DeepSeek。
 - Apple Silicon 构建在 [GitHub Actions](https://github.com/ryanlovec/boss-Dashboard/actions/workflows/macos.yml) 中运行，使用临时数据目录。只有编译、签名检查、磁盘映像校验、测试和原生进程启动检查通过后才上传 DMG。

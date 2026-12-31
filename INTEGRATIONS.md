@@ -1,5 +1,16 @@
 # 外部项目接入记录
 
+## 抖音与巨量千川后台
+
+0.6 使用 [Playwright 持久化浏览器](https://playwright.dev/python/docs/api/class-browsertype#browser-type-launch-persistent-context) 操作用户选定的报表。用户在专用 Chrome 窗口登录与绑定。自动任务使用同一配置以无头模式打开网页，扫码、安全验证和续登录仍由用户处理。未复制日常浏览器配置，不导出 Cookie，也不会用 Codex 读取整个后台。绑定时只保留官方域名、路径及部分账户与视图参数。
+
+- 抖音使用 [主播后台](https://anchor.douyin.com/) 或 [抖音电商罗盘](https://compass.jinritemai.com/)。参考 [电商罗盘说明](https://school.jinritemai.com/doudian/web/articlev0/113166?from=compass) 和 [douyin-live-export](https://github.com/lanhaiyue-web/douyin-live-export) 的直播复盘场景。后者未确认开源许可，本项目独立实现取数与分段对齐。
+- 千川使用 [巨量千川](https://qianchuan.jinritemai.com/)。调研了 [巨量千川 MCP](https://open.oceanengine.com/labels/12/docs/1839622960207943) 和 [千川直播大屏采集工具](https://github.com/xiaoyu312/qianchuan-live-board-tool)。看台当前只读已授权页面，不要求另外注册开发者应用或提供广告操作权限。没有集成第三方登录程序或模拟投放操作。
+- 从带日期和时间的列表行进入唯一匹配的直播详情，或从直接分时报表读取本场时段。支持 CSV、XLSX 活动表、可见表格及提供连续分钟提示的趋势图。页面须能在新窗口中按绑定地址重新打开。异步下载中心、仅有图片的图表、汇总卡片及仅小时报表无法保证读取。文件上限 16 MiB，XLSX 解压后上限 64 MiB，单表最多 5 万行、256 列、100 万格。
+- 只保存约定的指标和商品字段。下载文件在本机临时目录解析，正常结束后清理。按实际录制分段的墙钟时间和 FFprobe 时长换算录像位置。跳过未录到的时间点，不补齐未知数值。部分分时行业务上可能沿用后台的统计延迟，无法还原每秒订单。
+- 每个平台的同步状态和重试时间持久化在 SQLite。同步中或等待重试时暂停本场的 Codex 交付，录制其他主播不受影响。重试耗尽或登录失效时允许根据已有资料复盘。成功补采到变化后重新入队，内容相同不重复生成报告。已保存的手工导入有优先权。
+- 参考 [测试与限制](STATUS.md)。真实账户是否具备对应分时表权限、平台是否允许保留登录状态，需要在本人账号上核对。
+
 ## StreamCap / StreamGet
 
 已在 `boss_dashboard/streamcap_adapter.py` 封装抖音房间检查和直接流地址获取。调用链来自 StreamGet 的公开文档和实现，使用 `DouyinLiveStream`、`fetch_web_stream_data`、`fetch_stream_url` 以及返回对象的 `record_url` / `flv_url` / `m3u8_url`。`recorder.py` 只接收最终流地址，因此不录制桌面画面。
@@ -32,4 +43,3 @@ StreamCap 本身是 Apache-2.0，当前版本声明 Python 3.10+，依赖 `strea
 | 输入、回主屏 | `type` 接收 `text`，实际输入取决于手机键盘和输入法。`home` 无额外参数。 |
 
 操作均明确指定完整设备 ID，收到上游确认后仍应检查手机画面。超时不会自动重发。仅用于已获授权的设备，未测试真机控制。
-
