@@ -74,7 +74,18 @@ zsh scripts/start-mac.command
 .venv/bin/boss-dashboard --data "$HOME/老板看台" serve
 ```
 
-同一数据目录一次只启动一个实例。不要将登录凭据或本地档案放进程序目录。手机与互动接入见源码仓库中的 `INTEGRATIONS.md`。
+同一数据目录一次只启动一个实例。不要将登录凭据或本地档案放进程序目录。互动接入见源码仓库中的 `INTEGRATIONS.md`。
+
+## 让 Codex 控制 iPhone
+
+在 macOS 14 或更高版本上安装并打开 [iPhone Use](https://github.com/YueChen-C/iPhone-use/releases)。用数据线接入已解锁的 iPhone，确认信任，在 iPhone Use 选择输入方式。
+
+- 蓝牙控制需要开启辅助触控，在「设置 → 辅助功能 → 触控 → 辅助触控 → 设备 → 蓝牙设备」完成配对。
+- USB 触控是实验功能，要求 iOS 17 或以上版本、兼容的 Apple Silicon 主机、开发者模式及匹配的开发者镜像。请按 [iPhone Use 指南](https://github.com/YueChen-C/iPhone-use/blob/v2.0.3/docs/user-guide.md) 检查兼容性。
+
+确认可投屏和操作后，在看台点「手机控制 → 连接 Codex」，按提示注册官方 MCP。
+
+新开本机 Codex 会话，先说「用 iphone-use 列出设备，只有一台时看一下屏幕，先别点击」。工具可访问 iPhone Use 中的设备，截图会作为模型输入。断开无关设备，只在授权范围内使用。操作结束后，在看台可移除注册。要结束已有连接，请退出 iPhone Use。见[手机连接说明](https://github.com/ryanlovec/boss-Dashboard/blob/main/INTEGRATIONS.md#让本机-codex-操作-iphone)。
 
 ## 让 Codex 对话直接读写档案
 

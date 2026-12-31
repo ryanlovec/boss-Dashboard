@@ -1,4 +1,14 @@
-# 0.6 交付状态
+# 0.7.0 交付状态
+
+[下载 Apple Silicon 安装包](https://github.com/ryanlovec/boss-Dashboard/releases/latest/download/BossDashboard-AppleSilicon.dmg) · [构建 7.1](https://github.com/ryanlovec/boss-Dashboard/releases/tag/desktop-7.1) · [手机连接说明](INTEGRATIONS.md#让本机-codex-操作-iphone)
+
+「手机控制 → 连接 Codex」可在 Mac 当前用户的 Codex 注册或移除 iPhone Use 官方 MCP。安装包支持检查 GitHub 正式版并在空闲时升级，0.6 用户需要先安装一次新版。
+
+- [Mac 构建和发布](https://github.com/ryanlovec/boss-Dashboard/actions/runs/52983758541)通过。Swift 6.3.3 在 Apple Silicon 上编译，165 项测试通过。检查了 DMG、隔离安装依赖、从更新包启动原生应用、本机服务就绪确认和正常退出。
+- 开发端用独立临时配置、模拟应用目录和真实 Codex CLI 经由本机 HTTP 接口完成注册、重复连接、断开和自定义端口检查。未接入 iPhone 真机，投屏与输入需由机主配对后确认。
+- 已从正式地址下载 DMG，与构建产物逐字节一致。更新客户端成功发现、下载、验证签名和解包 7.1。尚未用两版正式安装包实测跨版本自动升级和回退。应用使用临时签名，未经 Apple 公证。
+
+## 0.6 交付状态
 
 0.6 支持在专用浏览器中按主播绑定抖音或电商罗盘、巨量千川报表。下播后自动获取，按实际录制分段对齐原话和画面。数据延迟时重试，登录失效后重新绑定补采，重复获取相同内容不重做复盘。[安装说明](MAC.md) · [绑定和口径](README.md#登录一次下播后自动取数)
 

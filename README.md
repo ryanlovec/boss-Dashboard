@@ -2,11 +2,21 @@
 
 给直播团队负责人的本地看台。在一台 Apple Silicon Mac 上监控多个直播间，录制并转写下播录像，关联关键画面、话术和经营数据。在复盘页点选六边形的一项，查看评分理由、对应的录像时间和改进建议。
 
-0.6 提供 Apple Silicon 原生桌面端，使用 SwiftUI、AppKit 和 AVKit，默认浅色。新增按主播绑定抖音和巨量千川报表、下播后自动取数的功能。视频处理和数据归档继续由本机 Python 服务完成。Codex 通过本机 ChatGPT 登录执行最终复盘和老板问答。可选用单独计费的 DeepSeek 预筛文字稿，默认关闭。验证范围见 [STATUS.md](STATUS.md)。
+0.7 提供 Apple Silicon 原生桌面端，使用 SwiftUI、AppKit 和 AVKit，默认浅色。支持从签名的 GitHub 正式版自动升级。可按主播绑定抖音和千川报表并在下播后自动取数。视频处理和数据归档继续由本机 Python 服务完成。Codex 通过本机 ChatGPT 登录执行最终复盘和老板问答。可选用单独计费的 DeepSeek 预筛文字稿，默认关闭。验证范围见 [STATUS.md](STATUS.md)。
 
 ## 在 Mac 上打开
 
-日常使用可从 [GitHub Actions](https://github.com/ryanlovec/boss-Dashboard/actions/workflows/macos.yml) 获取已通过自动检查的 DMG。见 [安装说明](MAC.md) 和 [使用端交接提示词](MAC_HANDOFF_PROMPT.md)。
+[下载 Apple Silicon 最新正式版 DMG](https://github.com/ryanlovec/boss-Dashboard/releases/latest/download/BossDashboard-AppleSilicon.dmg) · [安装说明](MAC.md) · [使用端交接提示词](MAC_HANDOFF_PROMPT.md)
+
+### 自动更新
+
+旧版用户需先安装一次 0.7 或更高的正式版，保留「老板看台.app」原名，放在本机可写的应用程序目录。安装包仍采用临时签名，未经 Apple 公证。
+
+在「系统设置 → 应用更新」查看当前版本、最新构建、下载进度和升级状态。「Codex 自动升级」默认开启，启动约 15 秒后及运行中每 30 分钟检查一次。GitHub 上推送到 main 的应用、脚本、测试、复盘 Skill 等变更将触发构建。仅通过检查并成功发布的正式版会被发现，纯说明文档改动不会触发升级。
+
+- 检查版本由本机完成。发现新版本，下载并验证 [Sigstore](https://docs.sigstore.dev/language_clients/python/) 工作流签名、应用标识与版本后，才会请已登录的 Codex 核对数字版本。Codex 使用现有账号额度，无法指定下载地址或运行安装命令。
+- 安装器在独立环境准备依赖，等录制、导入、取数和复盘空闲后重启。升级前后使用同一份本机数据。若新应用未能在 90 秒内确认服务可用，更新助手尝试换回原版并暂停该版本的自动重试。
+- 关闭自动更新后可手动点「立即检查 → 安装更新」，仍验证相同签名。源码模式不覆盖开发者的仓库。设备关机或彻底退出时不检查。
 
 ### 从源码运行
 
@@ -36,7 +46,7 @@ zsh scripts/start-mac.command
 
 1. **导入已有录像**。总览点“导入录像”，可新建只用于本地录像的主播。自动提取音频、分段转写、抽帧和生成统计报告。首次使用 MLX Whisper 需要下载模型。已有带时间戳的 SRT 或 JSON 可以在复盘工作台导入，原始稿和导入文件单独保留。
 2. **监控真实直播**。在主播管理填写 `https://live.douyin.com/数字房间号`，启用监控和自动录制。登录态按需通过环境变量 `BOSS_DASHBOARD_DOUYIN_COOKIE` 提供，不写入项目文件。监控走 StreamGet 和 FFmpeg 直连直播流。预览取自正在写入的 TS。断流会重新探测并在同场追加新片段。
-3. **关联经营数据**。互动消息可由 Dycast 转发或导入历史 JSONL。可在「系统设置 → 后台取数」分别绑定有权限的抖音、罗盘或巨量千川页面，也可以导入 [CSV 或 XLSX](#数据导入)。手机控制需要独立安装和授权 iPhone Use，详见 [外部接入](INTEGRATIONS.md)。
+3. **关联经营数据**。互动消息可由 Dycast 转发或导入历史 JSONL。可在「系统设置 → 后台取数」分别绑定有权限的抖音、罗盘或巨量千川页面，也可以导入 [CSV 或 XLSX](#数据导入)。安装并授权 iPhone Use 后，可在「手机控制 → 连接 Codex」启用手机操控。详见 [连接步骤和权限范围](INTEGRATIONS.md#让本机-codex-操作-iphone)。
 4. **自动交给 Codex**。启动看台后默认开启自动复盘。下播后先保存录像、文字稿、关键帧和本地统计，再将任务放入独立队列。确认本机 Codex CLI 使用 ChatGPT 登录后，看台按批调用 `codex exec`。每批返回的证据编号、六项分数与任务版本在本地校验。全部批次完成后自动更新报告、主播能力图、话术库和团队对比。未安装、未登录、网络异常或额度不足时会保留待复盘状态并稍后重试。
 5. **回看证据**。点击评分维度、文字或图表跳转视频。可搜索话术、选择前后时间窗口、添加批注、导出片段和报告。HTML 可打印成 PDF，另支持 Word、Markdown、JSON、TXT 和 SRT。
 6. **跨场次判断**。查看团队对比、话术库和老板助手。助手引用最近的已归档材料，受输入量限制，不能替代全部历史数据查询。

@@ -33,6 +33,23 @@ StreamCap 本身是 Apache-2.0，当前版本声明 Python 3.10+，依赖 `strea
 
 [iPhone Use v2.0.3](https://github.com/YueChen-C/iPhone-use/releases/tag/v2.0.3) 采用 [MIT 许可](https://github.com/YueChen-C/iPhone-use/blob/v2.0.3/LICENSE)，版权归 YueChen 所有。根据[上游手册](https://github.com/YueChen-C/iPhone-use/blob/v2.0.3/docs/user-guide.md#http-api)启动 Mac 上的 iPhoneUse.app，连接并授权手机，确认投屏与输入方式。USB 触控为实验功能，需满足对应系统、开发者模式与开发者镜像条件。未连接手机时，直播流录制可独立运行。
 
+### 让本机 Codex 操作 iPhone
+
+1. 在 macOS 14 或更高版本上，将 [iPhoneUse.app](https://github.com/YueChen-C/iPhone-use/releases) 放到 `/Applications` 或 `~/Applications`。在看台的「手机控制 → 连接 Codex」中可打开它。保持 iPhone Use 运行。
+2. 用 USB 数据线连接并解锁 iPhone，由本人确认「信任此电脑」，按提示允许 Mac 投屏。常规蓝牙控制需要在 iPhone 的「设置 → 辅助功能 → 触控 → 辅助触控」中开启辅助触控，再从「设备 → 蓝牙设备」完成配对。在 iPhone Use 确认能看到手机并操作。
+3. 点弹窗内的「连接 Codex」。看台使用本机 Codex CLI 注册 [iPhone Use 官方 MCP](https://github.com/YueChen-C/iPhone-use/blob/v2.0.3/README.md)，回读配置确认结果。若存在不同的同名配置，看台会保留它。已注册只代表工具配置可用，手机在线和触控状态需单独确认。
+4. 在这台 Mac 上新开 Codex 会话，例如「用 iphone-use 列出设备。如果只有一台，查看当前屏幕并告诉我能做什么，先别点击。多台时等我选。」后续直接说明要完成的任务。可截图、点击、长按、滑动、回到主屏和键盘输入。文字工具发送 ASCII 按键，中文需使用手机拼音输入法并核对候选词。
+
+该 MCP 对当前用户的 Codex 全局生效，可访问 iPhone Use 连接的设备。调用截图时，画面会作为模型输入。请断开无关设备，仅在本人授权下操作。看台不会自动采集或归档手机内容。自动复盘进程忽略用户 MCP 配置。点「断开连接」会移除匹配的配置。要立即停止访问，退出 iPhone Use 或拔掉数据线，结束已有会话。
+
+需要直接注册时，在确认没有同名自定义配置后，可用以下命令代替看台里的连接按钮。
+
+```sh
+codex mcp add iphone-use -- /Applications/iPhoneUse.app/Contents/MacOS/iphone-use mcp
+```
+
+### 看台手动控制
+
 默认地址为 `http://127.0.0.1:7390`，通过 `BOSS_DASHBOARD_IPHONE_URL` 可更改本机端口。[上游 HTTP 服务](https://github.com/YueChen-C/iPhone-use/blob/v2.0.3/Sources/iPhoneUse/API/HTTPServer.swift) 没有令牌认证。适配器只访问回环地址，禁止重定向，请勿将端口暴露到网络。
 
 | 操作 | 请求和单位 |
