@@ -9,7 +9,8 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from . import review
+from . import codex_client, review
+from .codex_bridge import ReviewTools, analyze
 from .analytics import save_json
 from .db import Database
 from .dycast import DycastReceiver
@@ -46,6 +47,8 @@ class MonitoringService:
         self.receiver_error = None
         self.wakeup = asyncio.Event()
         self.job_ready = asyncio.Event()
+        self.review_ready = asyncio.Event()
+        self.reviews = ReviewTools(db.path.parent)
         self.routes: dict[str, int] = {}
 
     def interval(self):
@@ -89,6 +92,7 @@ class MonitoringService:
         self.db.recover()
         await self.configure_receiver()
         jobs = asyncio.create_task(self.postprocess())
+        analysis = asyncio.create_task(self.review_pending())
         try:
             while not self.stop_event.is_set():
                 self.wakeup.clear()
@@ -102,7 +106,8 @@ class MonitoringService:
             for _, end, _ in self.workers.values():
                 end.set()
             jobs.cancel()
-            await asyncio.gather(jobs, *(w[2] for w in self.workers.values()), return_exceptions=True)
+            analysis.cancel()
+            await asyncio.gather(jobs, analysis, *(w[2] for w in self.workers.values()), return_exceptions=True)
             if self.receiver:
                 await self.receiver.close()
 
@@ -205,9 +210,41 @@ class MonitoringService:
             self.db.finish_session(session.id, "queued")
             self.job_ready.set()
 
-    def enqueue(self, sid: int):
-        self.db.update_session(sid, status="queued", attempts=0, error=None, retry_at=0)
+    def enqueue(self, sid: int, *, manual: bool = False):
+        self.db.request_processing(sid, manual)
         self.job_ready.set()
+
+    async def review_pending(self):
+        """每次只向 Codex 交付一批。暂停、未登录或额度不足均保留本地结果。"""
+        while not self.stop_event.is_set():
+            self.review_ready.clear()
+            sid = self.db.claim_review(time.time())
+            if sid is None:
+                try:
+                    await asyncio.wait_for(self.review_ready.wait(), timeout=10)
+                except asyncio.TimeoutError:
+                    pass
+                continue
+            try:
+                await analyze(self.reviews, sid)
+            except asyncio.CancelledError:
+                # 提交线程可能已成功写回，只释放尚未完成的任务。
+                with self.db.connection:
+                    self.db.connection.execute("""UPDATE live_sessions SET status='pending_review',
+                        retry_at=0 WHERE id=? AND status='reviewing'""", (sid,))
+                raise
+            except Exception as exc:
+                message = "未能读取或写回复盘材料，请检查本场档案"
+                delay = 300
+                if isinstance(exc, codex_client.CodexUnavailable):
+                    message, delay = str(exc), exc.retry_seconds
+                elif isinstance(exc, ValueError):
+                    message = "复盘证据或结构校验未通过，已保留本地报告和当前批次"
+                attempts = self.db.session(sid)["attempts"] + 1
+                if delay != 60:
+                    delay = min(3600, delay * 2 ** min(4, attempts-1))
+                self.db.update_session(sid, status="pending_review", attempts=attempts,
+                                       retry_at=time.time()+delay, error=message)
 
     async def postprocess(self):
         # SQLite 保存队列，单个消费者限制本地推理内存，并与监控轮询解耦。
@@ -224,13 +261,12 @@ class MonitoringService:
             self.db.update_session(sid, status="processing", attempts=attempts, error=None)
             try:
                 await review.process(self.db, sid)
+                self.review_ready.set()
             except asyncio.CancelledError:
-                if self.db.session(sid)["status"] != "reviewing":
-                    self.db.update_session(sid, status="queued", retry_at=0)
+                self.db.update_session(sid, status="queued", retry_at=0)
                 raise
             except Exception as exc:
-                retry = (attempts < 3 and self.db.session(sid)["status"] != "reviewing"
-                         and not isinstance(exc, (ValueError, FileNotFoundError)))
+                retry = attempts < 3 and not isinstance(exc, (ValueError, FileNotFoundError))
                 message = str(exc)[:200] if isinstance(exc, ValueError) else type(exc).__name__
                 self.db.update_session(sid, status="queued" if retry else "error",
                     retry_at=time.time() + 10 * attempts, error=f"归档失败，{message}。原始文件已保留")

@@ -1,5 +1,5 @@
 import {api} from './api.js'
-import {action, clock, date, esc, icon, number, $, asText} from './ui.js'
+import {action, clock, date, esc, icon, number, $, asText, sessionBusy, sharedMaterials} from './ui.js'
 
 const axes = [0,1,2,3,4,5]
 const point = (i, r) => [240 + r*Math.sin(i*Math.PI/3),180 - r*Math.cos(i*Math.PI/3)]
@@ -104,7 +104,7 @@ export function dimensionEditor(ctx, id, index=0) {
       <input name="name${i}" required maxlength="16" aria-label="维度 ${i+1} 名称" value="${esc(d.name)}">
       <textarea name="description${i}" required maxlength="500" rows="2" aria-label="维度 ${i+1} 评估说明">${esc(d.description)}</textarea>
     </div>`).join('')}</div>
-    ${id?'<label class="inline-check"><input type="checkbox" name="retry"> 保存后重新分析本场</label>':''}
+    ${id?'<label class="inline-check"><input type="checkbox" name="retry"> 保存后用 Codex 重新分析本场（使用 Codex 额度）</label>':''}
     ${action('reset-axes','恢复默认指标','refresh','text')}`,'保存指标', async data=>{
       const dimensions=dims.map((_,i)=>({name:data.get('name'+i).trim(),description:data.get('description'+i).trim()}))
       if (dimensions.some(d=>!d.name||!d.description)) throw new Error('请填写每项指标的名称和评估说明')
@@ -122,14 +122,18 @@ export function dimensionEditor(ctx, id, index=0) {
   })
 }
 
-export function radar(ctx, node, rows, id, seek, previous) {
+export function radar(ctx, node, rows, id, seek, previous, stage) {
   const baseline = previous?.radar || []
   const dims=rows?.length===6 ? rows : (ctx.state.settings.dimensions||[]).map(d=>({...d,score:null}))
   if(dims.length!==6) { node.textContent='尚无六维指标配置'; return }
   const changed=rows?.length===6 && ctx.state.settings.dimensions?.some((d,i)=>d.name!==dims[i].name||d.description!==dims[i].description)
   const count=dims.filter(measured).length
   node.className='radar-panel surface'
-  const pending=ctx.state.sessions.some(s=>s.id===id&&['queued','processing','recording'].includes(s.status))
+  const pending=sessionBusy(stage)
+  const remembered=id && $('.axis.active',node)?.dataset.axis
+  const reason=stage==='reviewing' ? 'Codex 正在根据本场材料评估这项能力。' :
+    stage==='pending_review' ? '等待 Codex 复盘。可在下方查看本场已有材料。' :
+    pending ? '本场材料正在准备中。' : !id && !rows?.length ? '有了场次报告后，这里会显示评分理由和改进建议。' : ''
   function select(i) {
     const d=dims[i], tag=rank(dims,d)
     node.innerHTML=`<section class="radar-plot">
@@ -139,7 +143,7 @@ export function radar(ctx, node, rows, id, seek, previous) {
     </section>
     <section class="radar-detail">
       <div class="actions">${action('dimensions','自定义指标','settings','small')}
-        ${id&&!pending ? action('retry','重新分析','refresh','small') : ''}</div>
+        ${id&&!pending ? action('retry',stage==='pending_review'?'启动 Codex 复盘':'重新分析','refresh','small') : ''}</div>
       <div class="axis-title"><span class="eyebrow">0${i+1} / 06</span><h2>${esc(d.name)}</h2>
         <span class="trait ${tag==='提升重点'?'weak':''}">${tag}</span>
       </div>
@@ -148,10 +152,11 @@ export function radar(ctx, node, rows, id, seek, previous) {
         <span class="bar">${measured(d)?`<i style="width:${Math.max(0,Math.min(d.score,100))}%"></i>`:''}</span>
       </div>
       ${difference(d,baseline[i])?`<small>上场 ${number(baseline[i].score)} 分　·　本场变化 ${difference(d,baseline[i])} 分</small>`:''}
-      <p>${esc(asText(d.reason)||'当前材料不足，暂不评分。')}</p>
+      <p>${esc((!measured(d) && reason) || asText(d.reason) || '当前材料不足，暂不评分。')}</p>
       ${d.suggestion ? `<p class="advice">${icon('star',16)}${esc(asText(d.suggestion))}</p>` : ''}
       ${Number.isFinite(d.time) && seek ? action('evidence','回看证据　'+clock(d.time),'play','primary small',d.time) : ''}
       ${changed ? '<small>这是历史指标，重新分析后将采用当前配置。</small>' : ''}
+      ${id&&!pending ? `<small>手动复盘使用 Codex 额度，发送${sharedMaterials(ctx.state.settings)}。</small>` : ''}
     </section>`
     $('[data-do=dimensions]',node).onclick=()=>dimensionEditor(ctx,pending ? null : id,i)
     const evidence=$('[data-do=evidence]',node)
@@ -169,6 +174,6 @@ export function radar(ctx, node, rows, id, seek, previous) {
     select(i)
     $('[data-axis="'+i+'"]',node).focus()
   }
-  const focus = dims.findIndex(d=>rank(dims,d)==='提升重点')
+  const focus = remembered!=null ? Number(remembered) : dims.findIndex(d=>rank(dims,d)==='提升重点')
   select(Math.max(0,focus < 0 ? dims.findIndex(measured) : focus))
 }

@@ -159,7 +159,7 @@ class Routes:
         folder = Path(row["directory"])
         if action == "retry":
             self.board.editable(sid)
-            self.board.service.enqueue(sid)
+            self.board.service.enqueue(sid, manual=True)
             return web.json_response({"ok": True})
         if action == "notes":
             data = await form_data(request)

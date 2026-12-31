@@ -42,6 +42,26 @@ if (( ${#missing} )); then
     exit 1
 fi
 
+# 访达不加载终端的 PATH。仅为复盘定位 CLI，不运行登录命令或改动其他工具的搜索路径。
+codex_bin=${BOSS_DASHBOARD_CODEX_BIN:-}
+if [[ -z "$codex_bin" ]]; then
+    for directory in "${path[@]}" "$HOME/.local/bin" "$HOME/.npm-global/bin" "$HOME/.volta/bin" \
+            /Applications/{ChatGPT,Codex}.app/Contents/Resources{/codex-cli/bin,/codex-cli/CodexCLI.app/Contents/MacOS,} \
+            "$HOME"/Applications/{ChatGPT,Codex}.app/Contents/Resources{/codex-cli/bin,/codex-cli/CodexCLI.app/Contents/MacOS,}; do
+        if [[ "$directory" == /* && -f "$directory/codex" && -x "$directory/codex" ]]; then
+            codex_bin="$directory/codex"
+            export BOSS_DASHBOARD_CODEX_BIN="$codex_bin"
+            break
+        fi
+    done
+fi
+if [[ -z "$codex_bin" ]]; then
+    print -u2 "未找到 Codex CLI，仍可录制、转写和生成本地统计。"
+    print -u2 "如需自动复盘，请运行 brew install --cask codex，再运行 codex login 用 ChatGPT 登录并重启看台。"
+elif [[ "$codex_bin" != /* || ! -f "$codex_bin" || ! -x "$codex_bin" ]]; then
+    print -u2 "请将 BOSS_DASHBOARD_CODEX_BIN 设为 Codex CLI 的可执行文件绝对路径，或取消设置后重启。录制与本地统计可继续。"
+fi
+
 if (( needs_install )); then
     print "将在 $venv 安装本项目、桌面界面、直播探测和本地转写依赖。"
     if [[ -t 0 ]]; then

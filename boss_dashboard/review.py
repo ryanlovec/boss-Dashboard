@@ -4,62 +4,19 @@ from __future__ import annotations
 import asyncio
 import json
 import math
-import os
 from datetime import datetime
 from pathlib import Path
+from uuid import uuid4
 
-from . import analytics, vision
+from . import ai, analytics, vision
 from .db import Database
 from .recorder import StreamRecorder
 from .transcriber import LocalTranscriber
 from .criteria import DIMENSIONS, dimensions
 
 
-def api_key() -> str:
-    if os.environ.get("OPENAI_API_KEY"):
-        return os.environ["OPENAI_API_KEY"]
-    import keyring
-    try:
-        return keyring.get_password("BossDashboard", "openai") or ""
-    except keyring.errors.KeyringError:
-        return ""
-
-
-def store_key(value: str) -> None:
-    import keyring
-    try:
-        if value:
-            keyring.set_password("BossDashboard", "openai", value)
-        elif keyring.get_password("BossDashboard", "openai"):
-            keyring.delete_password("BossDashboard", "openai")
-    except keyring.errors.KeyringError:
-        raise ValueError("系统钥匙串不可用，可在启动时配置 OPENAI_API_KEY") from None
-
-
 def pending_radar(axes: list[dict]) -> list[dict]:
     return [dict(d, score=None, time=None, reason="等待有依据的 AI 评估", suggestion="") for d in axes]
-
-
-def checked_radar(axes, radar, rows, segments, frames, duration):
-    available = {k for r in rows for k in r}
-    required = {"引流": {"entered"}, "留人": {"left", "retention"},
-                "互动": {"comments", "likes", "follows", "gifts"}, "转化": {"orders", "gmv", "paid"}}
-    result = pending_radar(axes)
-    for slot in result:
-        name = slot["name"]
-        axis = next((a for a in radar if a.get("name") == name), {})
-        score, t = axis.get("score"), axis.get("time")
-        slot["reason"] = axis.get("reason") or "支持该维度的证据不足"
-        slot["suggestion"] = axis.get("suggestion", "")
-        if slot["description"] == next((d["description"] for d in DIMENSIONS if d["name"] == name), None):
-            if ((name in required and not available.intersection(required[name])) or
-                    (name == "镜头表现" and not frames) or (name == "话术" and not segments)):
-                slot.update(reason="本场缺少该维度所需的证据", suggestion="")
-                continue
-        if (isinstance(score, (float, int)) and 0 <= score <= 100 and
-                isinstance(t, (float, int)) and 0 <= t <= duration):
-            slot.update(score=round(score), time=t)
-    return result
 
 
 async def media_command(*args: str) -> bytes:
@@ -193,31 +150,30 @@ async def process(db: Database, session_id: int) -> None:
     axes = dimensions(settings["dimensions"])
     report = await asyncio.to_thread(analytics.local_report, segments, metrics, duration)
     report["radar"] = pending_radar(axes)
-    if settings["cloud_enabled"] and (segments or metrics or (settings["images_enabled"] and frames)):
-        try:
-            from .ai import review
-            key = api_key()
-            if not key:
-                raise ValueError("缺少 API Key")
-            shared = frames if settings["images_enabled"] else []
-            db.update_session(session_id, status="reviewing")
-            ai_report = await review(model=settings["model"], api_key=key, segments=segments,
-                metrics=metrics, frames=shared, directory=folder, images_enabled=settings["images_enabled"],
-                dimensions=axes, full=settings["full_review"], max_requests=settings["max_requests"])
-            ai_report["radar"] = checked_radar(axes, ai_report.get("radar", []), metrics, segments, shared, duration)
-            ai_report["findings"] = [f for f in ai_report["findings"] if 0 <= f["time"] <= duration]
-            ai_report["statistics"] = report
-            report = ai_report
-        except Exception as exc:
-            message = str(exc) if isinstance(exc, RuntimeError) and str(exc).startswith("OpenAI") else type(exc).__name__
-            warnings.append(f"云端复盘未完成（{message}），已保留本地统计。请检查模型、密钥和额度")
     report["warnings"] = warnings
-    report["model"] = settings["model"] if report["source"] == "GPT" else None
-    report["comparison"] = "各项按当前定义独立评估。比较范围仅限同一主播、相同标准的有效记录。"
     report["created_at"] = datetime.now().astimezone().isoformat(timespec="seconds")
+    await asyncio.to_thread(publish, folder, report)
+    shared = frames if settings["images_enabled"] else []
+    try:
+        plan = await asyncio.to_thread(ai.prepare, folder, segments, metrics, shared,
+                                       axes, settings["full_review"])
+    except ValueError as exc:
+        warnings.append(str(exc))
+        db.update_session(session_id, status="error", error="。".join(warnings))
+        return
+    # 本地统计与采样计划先落盘，Codex 离线不会阻塞其他场次转写。
+    job = uuid4().hex
+    work = folder / "复盘任务" / job
+    work.mkdir(parents=True)
+    plan["local"] = report
+    plan["duration"] = duration
+    await asyncio.to_thread(analytics.save_json, work / "材料.json", plan)
+    db.update_session(session_id, status="pending_review", error=None, review_job=job,
+                      review_batch=1, review_total=len(plan["parts"]), attempts=0, retry_at=0)
+
+
+def publish(folder: Path, report: dict) -> None:
     versions = folder / "复盘历史"
     versions.mkdir(exist_ok=True)
     analytics.save_json(versions / datetime.now().strftime("%Y%m%d-%H%M%S-%f.json"), report)
     analytics.save_json(folder / "复盘报告.json", report)
-    db.update_session(session_id, status="error" if warnings else "completed",
-                      error="。".join(warnings) or None, retry_at=0)

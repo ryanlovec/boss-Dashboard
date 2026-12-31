@@ -4,14 +4,13 @@ from __future__ import annotations
 import asyncio
 import importlib.util
 import json
-import os
 import shutil
 from dataclasses import asdict, replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from uuid import uuid4
 
-from . import analytics, review
+from . import analytics, codex_client, review
 from .db import Database
 from .dycast import read_jsonl
 from .models import Anchor
@@ -39,8 +38,17 @@ def clean_anchor(anchor: Anchor, fields: dict) -> Anchor:
 
 def present(row: dict) -> dict:
     folder = Path(row["directory"])
-    return {**{k: row[k] for k in ("id", "anchor_id", "started_at", "ended_at", "error")},
-            "status": "processing" if row["status"] == "reviewing" else row["status"],
+    try:
+        updated = (folder / "复盘报告.json").stat().st_mtime_ns // 1000
+    except FileNotFoundError:
+        updated = None
+    error = row.get("error")
+    if error and ("云端复盘" in error or "重复扣费" in error):
+        error = "历史复盘未完成，可使用 Codex 重新分析"
+    return {**{k: row[k] for k in ("id", "anchor_id", "started_at", "ended_at")}, "error": error,
+            "status": row["status"], "report_updated": updated,
+            "manual_review": bool(row["manual_review"]),
+            "review_batch": row["review_batch"], "review_total": row["review_total"],
             "has_video": bool(row["video_path"] and Path(row["video_path"]).is_file()),
             "has_transcript": (folder / "原始文字稿.json").exists() or (folder / "导入文字稿.json").exists(),
             "has_report": (folder / "复盘报告.json").exists(),
@@ -54,9 +62,12 @@ def archive_detail(row: dict, name: str, notes: list) -> dict:
     segments = analytics.read_json(folder / "时间轴.json", None)
     session = present(row)
     duration = session["summary"].get("duration")
+    report = analytics.read_json(folder / "复盘报告.json", None)
+    if report:
+        report["warnings"] = [message for message in report.get("warnings", []) if "云端复盘" not in message]
     return {"session": session, "anchor_name": name, "notes": notes,
             "segments": segments if segments is not None else review.load_segments(folder),
-            "report": analytics.read_json(folder / "复盘报告.json", None),
+            "report": report,
             "frames": [{"time": f["time"], "url": f"/api/sessions/{row['id']}/frames/{f['file']}"}
                        for f in frames],
             "metrics": [m for m in analytics.metrics_for(folder) if not duration or m["time"] <= duration]}
@@ -106,8 +117,7 @@ def team_report(anchors: list[Anchor], sessions: list[dict], days: int, dimensio
 class Dashboard:
     def __init__(self, db: Database, service: MonitoringService):
         self.db, self.service = db, service
-        self.key_set = bool(os.environ.get("OPENAI_API_KEY")) or (
-            db.settings()["cloud_enabled"] and bool(review.api_key()))
+        self.health = codex_client.Health()
         self.deps = {k: bool(shutil.which(k)) for k in ("ffmpeg", "ffprobe")}
         for dep in ("streamget", "mlx_whisper"):
             self.deps[dep] = importlib.util.find_spec(dep) is not None
@@ -115,7 +125,6 @@ class Dashboard:
     async def state(self):
         config = self.db.settings()
         config["dimensions"] = review.dimensions(config["dimensions"])
-        config["api_key_set"] = self.key_set
         anchors = []
         for anchor in self.db.list_anchors():
             status = {"monitor_status": "unknown" if anchor.auto_monitor and config["monitoring"] else "paused",
@@ -124,7 +133,8 @@ class Dashboard:
             anchors.append(asdict(anchor) | status)
         rows = self.db.recent_sessions(-1)
         sessions = await asyncio.to_thread(lambda: [present(r) for r in rows])
-        health = {**self.deps, "free_gb": round(shutil.disk_usage(self.db.path.parent).free / 2**30, 1),
+        client = await self.health.read()
+        health = {**self.deps, **client, "free_gb": round(shutil.disk_usage(self.db.path.parent).free / 2**30, 1),
                   "dycast": self.service.receiver is not None, "dycast_error": self.service.receiver_error}
         return dict(anchors=anchors, sessions=sessions, health=health,
                     monitoring=config.pop("monitoring"), settings=config)
@@ -133,7 +143,7 @@ class Dashboard:
         old = self.db.settings()
         values = {}
         for key, low, high in [("frame_interval", 1, 120), ("poll_seconds", 5, 600),
-                               ("dycast_port", 1024, 65535), ("max_requests", 2, 20)]:
+                               ("dycast_port", 1024, 65535)]:
             if key in data:
                 v = int(data[key])
                 if not low <= v <= high and not (key == "dycast_port" and v == 0):
@@ -141,22 +151,18 @@ class Dashboard:
                 values[key] = v
         if "dimensions" in data:
             values["dimensions"] = review.dimensions(data["dimensions"])
-        if "model" in data:
-            model = str(data["model"]).strip()
-            if not 1 <= len(model) <= 100:
-                raise ValueError("请填写模型名称")
-            values["model"] = model
-        for key in ("cloud_enabled", "images_enabled", "monitoring", "full_review"):
+        for key in ("codex_enabled", "images_enabled", "monitoring", "full_review"):
             if key in data:
                 if type(data[key]) is not bool:
                     raise ValueError("开关必须为布尔值")
                 values[key] = data[key]
-        if data.get("api_key") or data.get("remove_key"):
-            await asyncio.to_thread(review.store_key, str(data.get("api_key", "")).strip())
-        self.key_set = bool(await asyncio.to_thread(review.api_key))
-        if values.get("cloud_enabled") and not self.key_set:
-            raise ValueError("启用云端前请先保存 OpenAI API Key")
+        if data.keys() - values.keys():
+            raise ValueError("设置中包含不支持的字段，请刷新页面")
         self.db.configure(**values)
+        if values.get("codex_enabled") and not old["codex_enabled"]:
+            with self.db.connection:
+                self.db.connection.execute("UPDATE live_sessions SET retry_at=0 WHERE status='pending_review'")
+            self.service.review_ready.set()
         if old["dycast_port"] != values.get("dycast_port", old["dycast_port"]):
             await self.service.configure_receiver()
         self.service.wakeup.set()
@@ -212,12 +218,12 @@ class Dashboard:
         field = "start" if action == "transcript" else "time"
         if duration and not any(0 <= p[field] <= duration for p in points):
             raise ValueError("导入的时间全部超出本场录像范围，请核对时间基准")
-        self.editable(sid)
+        # 在落盘之前锁定本场，防止等待复盘的旧批次接收新材料。
+        self.service.enqueue(sid)
         file.replace(folder / f"导入-{uuid4()}{file.suffix}")
         analytics.save_json(target, value)
         if file.suffix == ".jsonl":
             analytics.save_json(folder / "导入互动.json", {"origin": "第一条事件", "offset": offset})
-        self.service.enqueue(sid)
         return {"ok": True}
 
     async def detail(self, sid: int):
@@ -235,9 +241,6 @@ class Dashboard:
 
     async def ask(self, question: str):
         from .ai import ask
-        settings = self.db.settings()
-        if not settings["cloud_enabled"] or not self.key_set:
-            raise ValueError("请先在设置中授权云端分析并配置密钥")
         if not 1 <= len(question.strip()) <= 2000:
             raise ValueError("问题长度应为 1 至 2000 字")
         names = {a.id: a.name for a in self.db.list_anchors()}
@@ -248,7 +251,12 @@ class Dashboard:
                 context.append({"session_id": row["id"], "anchor": names[row["anchor_id"]],
                     "started_at": row["started_at"], "summary": json.loads(row["summary"] or "{}"),
                     "report": {k: report.get(k) for k in ("overview", "actions", "findings", "radar")}})
+                if len(context) == 6:
+                    break
         if not context:
             raise ValueError("尚无可供分析的复盘报告")
-        return {"answer": await ask(model=settings["model"], api_key=review.api_key(),
-                                    question=question, context=context)}
+        try:
+            answer = await ask(question=question, context=context)
+        except codex_client.CodexUnavailable as exc:
+            raise ValueError(str(exc)) from None
+        return {"answer": answer}

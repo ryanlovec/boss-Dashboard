@@ -1,27 +1,70 @@
 import {api} from './api.js'
-import {action, icon, esc, number, clock, empty, lookup, options, avatar, $, asText, metrics, stat} from './ui.js'
+import {action, icon, esc, number, clock, empty, lookup, options, avatar, $, asText, metrics, stat, codexReady, codexAccess} from './ui.js'
 import {heading, search} from './views.js'
 import {radar} from './radar.js'
 
+// 同一次看台会话中切换页面，仍能取回耗时较长的回答。
+const assistant={question:'',answer:'',waiting:false}
+
+function setupAsk(ctx) {
+  const form=$('.ask form'), input=form.elements.question, button=$('button',form)
+  input.value=assistant.question
+  function refresh() {
+    const {health,sessions}=ctx.state
+    const ready=codexReady(health)
+    const available=sessions.slice(0,50).some(row=>row.has_report)
+    $('.ask .subtle').innerHTML=!ready ? `<a class="inline-link" href="#settings">${codexAccess(health)}，查看设置 →</a>`
+      : !available ? '<a class="inline-link" href="#review">近期暂无可供问答的报告，前往复盘 →</a>'
+      : '提问使用当前账号的 Codex 额度。看台从最近 50 场中选取最新的至多 6 份报告，发送你的问题、主播名称和报告摘录，可能包含统计、原话和评分。问答范围不受上方筛选影响。'
+    form.hidden=(!ready || !available) && !assistant.waiting
+    input.readOnly=button.disabled=assistant.waiting
+    button.textContent=assistant.waiting ? '分析中…' : '发送'
+    $('.ask output').textContent=assistant.waiting ? 'Codex 正在查阅近期报告，可以稍后回到团队对比查看回答。' : assistant.answer
+  }
+  input.oninput=()=>{assistant.question=input.value}
+  form.onsubmit=async event=>{
+    event.preventDefault()
+    if (assistant.waiting || form.hidden) return
+    assistant.question=input.value.trim()
+    if (!assistant.question) { input.value=''; input.reportValidity(); return }
+    assistant.waiting=true
+    refresh()
+    try { assistant.answer=(await api.ask(assistant.question)).answer }
+    catch(error) { assistant.answer=error.message }
+    finally {
+      assistant.waiting=false
+      document.dispatchEvent(new Event('codex-answer'))
+    }
+  }
+  document.addEventListener('codex-answer',refresh,{signal:ctx.signal})
+  refresh()
+  return refresh
+}
+
 export async function team(ctx,library,days) {
-  const {view,state,signal,navigate}=ctx
+  const {view,signal,navigate}=ctx
   const name=library?'话术库':'团队对比'
   view.innerHTML=heading(name)+empty('正在读取复盘记录…','','clock')
-  const data=await api.team(days)
+  let data=await api.team(days), refresh, refreshAsk
   if(signal.aborted) return
   const period=`<select id="period" aria-label="统计周期">${options([7,30,90,365].map(n=>[n,'最近 '+n+' 天']),days)}</select>`
   if(library) {
-    const items=data.findings.filter(f=>f.quote?.trim())
-    const categories=[...new Set(items.map(f=>f.category).filter(Boolean))]
-    const findings=items.map(f=>`<article class="surface pad finding" data-status="${esc(f.category)}" data-search="${esc(f.quote+' '+lookup(state,f.anchor_id))}">
-      <div class="identity">${avatar(lookup(state,f.anchor_id))}<b>${esc(lookup(state,f.anchor_id))}</b><small>${esc(f.category)}</small></div>
-      <blockquote>${esc(f.quote)}</blockquote>
-      <p>${esc(f.observation)}</p><small>${esc(asText(f.evidence))}</small>
-      ${f.suggestion ? `<p class="advice">${esc(f.suggestion)}</p>`:''}
-      <a href="#review/${Number(f.session_id)}/${Number(f.time)}" class="btn text">${icon('play',15)}${clock(f.time)}　回到原片</a>
-    </article>`).join('')
-    view.innerHTML=heading(name,period)+`<div class="toolbar">${search('搜索话术或主播')}<select id="status-filter" aria-label="话术类别">${options([['','全部类别'],...categories.map(c=>[c,c])])}</select></div>
-      ${items.length ? `<div class="library">${findings}</div>` : empty('在所选时间内，尚无带原话的复盘发现。','<a class="btn" href="#review">前往复盘</a>','library')}`
+    view.innerHTML=heading(name,period)+`<div class="toolbar">${search('搜索话术或主播')}<select id="status-filter" aria-label="话术类别"></select></div><div id="quotes"></div>`
+    refresh=()=>{
+      const items=data.findings.filter(f=>f.quote?.trim())
+      const categories=[...new Set(items.map(f=>f.category).filter(Boolean))]
+      const category=$('#status-filter',view)
+      category.innerHTML=options([['','全部类别'],...categories.map(c=>[c,c])],category.value)
+      const findings=items.map(f=>`<article class="surface pad finding" data-status="${esc(f.category)}" data-search="${esc(f.quote+' '+lookup(ctx.state,f.anchor_id))}">
+        <div class="identity">${avatar(lookup(ctx.state,f.anchor_id))}<b>${esc(lookup(ctx.state,f.anchor_id))}</b><small>${esc(f.category)}</small></div>
+        <blockquote>${esc(f.quote)}</blockquote>
+        <p>${esc(f.observation)}</p><small>${esc(asText(f.evidence))}</small>
+        ${f.suggestion ? `<p class="advice">${esc(f.suggestion)}</p>`:''}
+        <a href="#review/${Number(f.session_id)}/${Number(f.time)}" class="btn text">${icon('play',15)}${clock(f.time)}　回到原片</a>
+      </article>`).join('')
+      $('#quotes').innerHTML=items.length ? `<div class="library">${findings}</div>` : empty('在所选时间内，尚无带原话的复盘发现。','<a class="btn" href="#review">前往复盘</a>','library')
+      $('#filter',view).dispatchEvent(new Event('input',{bubbles:true}))
+    }
   } else {
     const keys=['sessions','duration','peak_online','avg_online','entered','comments','follows','clicks','orders','gmv']
     const groups=[...new Set(data.anchors.map(a=>a.team).filter(Boolean))]
@@ -29,9 +72,10 @@ export async function team(ctx,library,days) {
       <div class="toolbar"><select id="group" aria-label="团队">${options([['','全部团队'],...groups.map(g=>[g,g])])}</select>
         <select id="sort-by" aria-label="排序">${options(keys.map(k=>[k,'按'+(metrics[k]||'场次')+'降序']))}</select>
       </div><div id="ranking"></div>
-      <section class="surface pad ask"><h2>问 AI</h2>
-      ${state.settings.cloud_enabled?`<form><input placeholder="根据最近的复盘报告提问" name="question" required maxlength="2000" aria-label="向 AI 提问"><button class="btn primary">发送</button></form><output></output>`:
-        '<a class="cloud-tip" href="#settings">前往设置开启云端分析，基于已归档报告提问 →</a>'}</section>`
+      <section class="surface pad ask"><h2>问 Codex</h2><p class="subtle"></p>
+        <form><input placeholder="最近哪些开场话术值得复用？" name="question" required maxlength="2000" aria-label="向 Codex 提问"><button class="btn primary">发送</button></form>
+        <output aria-live="polite"></output></section>`
+    let selected
     function rank() {
       const g=$('#group').value, sort=$('#sort-by').value
       const rows=data.anchors.filter(a=>!g||a.team===g).sort((a,b)=>(b[sort]??-1)-(a[sort]??-1))
@@ -46,6 +90,7 @@ export async function team(ctx,library,days) {
         <div class="section"><h2 id="team-title"></h2><small>只汇总评分标准相同的场次</small></div>
         <div id="team-radar"></div>`
       function pick(i) {
+        selected=rows[i].id
         $('#team-title').textContent=rows[i].name+' · 六维均分'
         $('tbody .selected')?.classList.remove('selected')
         $('[data-row="'+i+'"]').classList.add('selected')
@@ -55,22 +100,24 @@ export async function team(ctx,library,days) {
         const row=e.target.closest('[data-row]')
         if(row) pick(Number(row.dataset.row))
       }
-      pick(0)
+      pick(Math.max(0,rows.findIndex(row=>row.id===selected)))
     }
     $('#group').onchange=$('#sort-by').onchange=rank
-    rank()
-    const form=$('.ask form')
-    if(form) form.onsubmit=async e=>{
-      e.preventDefault()
-      const button=$('button',form),output=$('.ask output')
-      button.disabled=true
-      output.textContent='正在分析…'
-      try {output.textContent=(await api.ask(form.elements.question.value)).answer}
-      catch(error) {output.textContent=error.message}
-      finally {button.disabled=false}
-    }
+    refresh=rank
+    refreshAsk=setupAsk(ctx)
   }
+  refresh()
   $('#period').onchange=e=>navigate((library?'library':'team')+'/'+e.target.value)
+  const reports=s=>JSON.stringify(s.sessions.filter(row=>row.has_report).map(row=>[row.id,row.report_updated]))
+  ctx.update=async next=>{
+    const changed=reports(next)!==reports(ctx.state)
+    const accessChanged=next.health.codex!==ctx.state.health.codex || next.health.codex_login!==ctx.state.health.codex_login
+    if (changed) data=await api.team(days)
+    if (signal.aborted) return
+    ctx.state=next
+    if (changed || accessChanged) refreshAsk?.()
+    if (changed) refresh()
+  }
 }
 
 export async function phones(ctx) {

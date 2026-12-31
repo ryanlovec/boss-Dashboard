@@ -34,8 +34,8 @@ CREATE TABLE IF NOT EXISTS notes (
 CREATE TABLE IF NOT EXISTS preferences (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
 
-DEFAULTS = dict(model="gpt-6-luna", dimensions=[], cloud_enabled=False, images_enabled=False,
-                frame_interval=10, poll_seconds=20, dycast_port=0, monitoring=True, full_review=False, max_requests=6)
+DEFAULTS = dict(dimensions=[], codex_enabled=True, images_enabled=True, frame_interval=10,
+                poll_seconds=20, dycast_port=0, monitoring=True, full_review=False)
 
 
 class Database:
@@ -49,7 +49,10 @@ class Database:
             for table, additions in {
                 "anchors": {"phone_id": "TEXT NOT NULL DEFAULT ''"},
                 "live_sessions": {"summary": "TEXT", "attempts": "INTEGER NOT NULL DEFAULT 0",
-                                  "retry_at": "REAL NOT NULL DEFAULT 0"},
+                                  "retry_at": "REAL NOT NULL DEFAULT 0", "review_job": "TEXT",
+                                  "review_batch": "INTEGER NOT NULL DEFAULT 1",
+                                  "review_total": "INTEGER NOT NULL DEFAULT 0",
+                                  "manual_review": "INTEGER NOT NULL DEFAULT 0"},
             }.items():
                 names = {r[1] for r in self.connection.execute(f"PRAGMA table_info({table})")}
                 for name, definition in additions.items():
@@ -124,7 +127,7 @@ class Database:
 
     def update_session(self, session_id: int, **values) -> None:
         allowed = {"status", "ended_at", "error", "video_path", "transcript_path",
-                   "summary", "attempts", "retry_at"}
+                   "summary", "attempts", "retry_at", "review_job", "review_batch", "review_total", "manual_review"}
         if not values.keys() <= allowed:
             raise ValueError("未知场次字段")
         fields = ",".join(f"{k}=?" for k in values)
@@ -157,11 +160,33 @@ class Database:
 
     def recover(self) -> None:
         with self.connection:
-            self.connection.execute("""UPDATE live_sessions SET status='error',
-                error='上次云端复盘未确认结束，为避免重复扣费，请查看报告并手动重试'
-                WHERE status='reviewing'""")
+            self.connection.execute("""UPDATE live_sessions SET status='pending_review',
+                retry_at=0, error='上次复盘中断，等待 Codex 继续'
+                WHERE status='reviewing' AND review_job IS NOT NULL""")
             self.connection.execute("""UPDATE live_sessions SET status='queued',retry_at=0,
-                ended_at=COALESCE(ended_at,?) WHERE status IN ('recording','processing')""", (utc_now(),))
+                ended_at=COALESCE(ended_at,?) WHERE status IN ('recording','processing','reviewing')""", (utc_now(),))
+
+    def claim_review(self, now: float) -> int | None:
+        """手动发起的复盘可以在自动开关关闭时执行；每次只认领一批。"""
+        auto = self.settings()["codex_enabled"]
+        with self.connection:
+            self.connection.execute("BEGIN IMMEDIATE")
+            row = self.connection.execute("""SELECT id FROM live_sessions
+                WHERE status='pending_review' AND review_job IS NOT NULL AND retry_at<=?
+                AND (? OR manual_review) ORDER BY manual_review DESC,retry_at,id LIMIT 1""",
+                (now, auto)).fetchone()
+            if row is None:
+                return None
+            self.connection.execute("UPDATE live_sessions SET status='reviewing',error=NULL WHERE id=?", (row[0],))
+            return row[0]
+
+    def request_processing(self, sid: int, manual: bool) -> None:
+        with self.connection:
+            updated = self.connection.execute("""UPDATE live_sessions SET status='queued',error=NULL,
+                retry_at=0,attempts=0,manual_review=?,review_job=NULL,review_batch=1,review_total=0
+                WHERE id=? AND status NOT IN ('processing','reviewing','recording','queued')""", (manual, sid))
+            if not updated.rowcount:
+                raise ValueError("本场正在处理或复盘，请在处理结束后操作")
 
     def pending(self, now: float) -> int | None:
         row = self.connection.execute("""SELECT id FROM live_sessions WHERE status='queued'

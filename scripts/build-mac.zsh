@@ -67,6 +67,8 @@ int main(void) {
 C
 /usr/bin/codesign --force --sign - "$app"
 /bin/ln -s /Applications "$image/Applications"
+# 目标 Mac 使用自己的 Codex CLI 和 ChatGPT 登录，磁盘映像仅附配置说明。
+/bin/cp MAC.md "$image/启动与复盘.md"
 /usr/bin/hdiutil create -srcfolder "$image" -volname "老板看台" -format UDZO "$out/老板看台.dmg"
 print -r -- "应用已生成于 $app"
 print -r -- "磁盘映像已生成于 $out/老板看台.dmg"

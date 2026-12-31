@@ -1,6 +1,6 @@
 import {api} from './api.js'
 import {action, tool, toggle, icon, esc, date, empty, lookup, number, options, $} from './ui.js'
-import {home, anchors, sessions, settings, search} from './views.js'
+import {home, anchors, sessions, sessionList, settings, search, environment, reviewNotice} from './views.js'
 import {review} from './review.js'
 import {phones, team} from './panels.js'
 import {drawWave, dimensionEditor} from './radar.js'
@@ -11,7 +11,7 @@ const menu = [
 ]
 const view = $('#view')
 const sheet = $('#sheet')
-let state, controller, route, sessionID, notification, revision=0
+let state, controller, route, sessionID, context, notification, revision=0
 const title = page => menu.find(item=>item[0]===page)?.[1] || '系统设置'
 const navigate = hash => { if (location.hash === '#'+hash) render(); else location.hash = hash }
 
@@ -56,7 +56,7 @@ function render() {
   sessionID = Number(id) || state.sessions[0]?.id
   document.title = title(route)+' · 老板看台'
   chrome()
-  const context = {state, view, signal, toast, reload, pop, navigate, failure}
+  context = {state, view, signal, toast, reload, pop, navigate, failure}
   switch (route) {
     case 'anchors': view.innerHTML = anchors(state); break
     case 'sessions': view.innerHTML = sessions(state, id==='recording'); filter(); break
@@ -79,15 +79,25 @@ async function reload(full = true) {
   const version = ++revision
   const updated = await api.state()
   if (version!==revision) return
-  const changed = JSON.stringify(state)!==JSON.stringify(updated)
-  state = updated
+  const previous = state
+  const changed = JSON.stringify(previous)!==JSON.stringify(updated)
+  if (changed) state = updated
   if (full || !route) return render()
-  if (!changed) return
-  if (route==='review') document.dispatchEvent(new CustomEvent('session-status',{detail:state.sessions.find(s=>s.id===sessionID)}))
-  chrome()
-  if (!['home','anchors','sessions'].includes(route) || view.contains(document.activeElement) && document.activeElement !== view) return
+  if (!changed && (!context.update || context.state===state)) return
+  if (changed) chrome()
+  if (route==='review' && !sessionID && state.sessions.length) return render()
+  if (route==='settings') {
+    const keys=['codex','codex_login','codex_message','dycast','dycast_error']
+    if (keys.some(k=>previous.health[k]!==state.health[k])) $('#environment').innerHTML=environment(state.health)
+    return
+  }
+  if (context.update) return context.update(state)
+  if (route==='sessions') {
+    $('#session-rows').innerHTML=sessionList(state,state.sessions)
+    return filter()
+  }
+  if (!['home','anchors'].includes(route) || view.contains(document.activeElement) && document.activeElement !== view) return
   const query = $('#filter')?.value
-  const current = $('#status-filter')?.value
   if (route==='home' && !state.anchors.length && !state.sessions.length && $('#wave')) {
     const health = $('.health')
     if (health) {
@@ -99,7 +109,6 @@ async function reload(full = true) {
   }
   render()
   if (query && $('#filter')) $('#filter').value=query
-  if (current!==undefined && $('#status-filter')) $('#status-filter').value=current
   filter()
 }
 
@@ -140,6 +149,7 @@ function edit(id) {
     <div class="split"><label>团队<input name="team" maxlength="80" value="${esc(a.team)}" placeholder="选填"></label>
     <label>绑定手机 ID<input name="phone_id" maxlength="160" placeholder="选填" value="${esc(a.phone_id)}"></label></div>
     ${[['auto_monitor','监控开播'],['auto_record','开播自动录制'],['auto_transcribe','本地自动转写']].map(([k,t])=>`<label class="setting">${t}${toggle(k,t,a[k]??true)}</label>`).join('')}
+    ${reviewNotice(state.settings)}
     ${id ? action('remove','删除主播','delete','text danger-text',id) : ''}`, id?'保存更改':'添加主播',async data=>{
       const fields=Object.fromEntries(data)
       for (const k of ['auto_monitor','auto_record','auto_transcribe']) fields[k]=data.has(k)
@@ -154,7 +164,8 @@ function importVideo() {
   pop('导入本地录像',`<label>关联主播<select name="anchor_id">
     ${options([...state.anchors.map(a=>[a.id,a.name]),['','新建本地主播']],state.anchors[0]?.id)}</select></label>
     <label id="new-anchor" ${state.anchors.length?'hidden':''}>主播名称<input name="name" maxlength="64" placeholder="填写名称" ${state.anchors.length?'':'required'}></label>
-    <label>视频文件<input name="file" type="file" required accept="video/*,.ts,.mkv,.flv,.mov,.mp4,.webm,.m4v"></label>`,'导入录像',async (data,form)=>{
+    <label>视频文件<input name="file" type="file" required accept="video/*,.ts,.mkv,.flv,.mov,.mp4,.webm,.m4v"></label>
+    ${reviewNotice(state.settings)}`,'导入录像',async (data,form)=>{
       if (!data.get('anchor_id')) {
         const name=String(data.get('name')).trim()
         if (!name) throw new Error('请填写主播名称')
@@ -238,12 +249,6 @@ document.addEventListener('change', async event=>{
     $('#new-anchor').hidden=!!el.value
     $('#new-anchor input').required=!el.value
   }
-  if(el.name==='cloud_enabled'||el.name==='full_review') {
-    const fields=el.form.elements
-    fields.images_enabled.disabled=fields.full_review.disabled=!fields.cloud_enabled.checked
-    $('#request-setting').hidden=!fields.full_review.checked||!fields.cloud_enabled.checked
-    fields.max_requests.disabled=$('#request-setting').hidden
-  }
   const row=el.closest('.anchor-row')
   if(!row) return
   el.disabled=true
@@ -259,17 +264,14 @@ document.addEventListener('submit',async event=>{
   if (form.id!=='settings-form') return
   event.preventDefault()
   const data=new FormData(form)
-  const fields=Object.fromEntries(data)
-  for(const key of ['cloud_enabled','images_enabled','full_review']) fields[key]=data.has(key)
+  const fields={}
+  for(const key of ['codex_enabled','images_enabled','full_review']) fields[key]=data.has(key)
   for(const key of ['poll_seconds','dycast_port','frame_interval']) fields[key]=Number(data.get(key))
-  fields.max_requests=Number(data.get('max_requests') || state.settings.max_requests || 6)
-  if(!fields.api_key) delete fields.api_key
   if(fields.dycast_port && fields.dycast_port<1024) return toast('Dycast 端口应为 1024 至 65535，填 0 关闭',true)
   const button=$('[type=submit]',form)
   button.disabled=true
   try {
     await api.settings(fields)
-    form.elements.api_key.value=''
     await reload()
     toast('设置已保存')
   } catch(error) { failure(error) }
@@ -292,12 +294,15 @@ window.addEventListener('hashchange',()=>{
   view.scrollTo(0,0)
 })
 reload().catch(e=>pageError(e))
+let refreshing=false
 setInterval(async()=>{
-  if (document.hidden || sheet.open || document.querySelector('form[aria-busy=true]')) return
+  if (refreshing || document.hidden || sheet.open || document.querySelector('form[aria-busy=true]')) return
+  refreshing=true
   try {
     await reload(false)
     for (const img of document.querySelectorAll('[data-preview]')) {
       if (img.complete) { img.hidden=false; img.src=api.preview(img.dataset.preview) }
     }
   } catch(error) { failure(error) }
+  finally { refreshing=false }
 },8000)

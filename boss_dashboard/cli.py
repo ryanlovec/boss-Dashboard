@@ -5,6 +5,7 @@ import asyncio
 import json
 import logging
 import os
+import sys
 from pathlib import Path
 
 from .dashboard import clean_anchor
@@ -12,6 +13,45 @@ from .db import Database
 from .models import Anchor
 from .runtime import desktop, host
 from .streamcap_adapter import DouyinStreamSource
+
+
+def _codex_parser(parser: argparse.ArgumentParser) -> None:
+    sub = parser.add_subparsers(dest="action", required=True)
+    sub.add_parser("status", help="查看复盘状态")
+    sessions = sub.add_parser("list", help="列出待复盘场次")
+    sessions.add_argument("--limit", type=int, default=30, help="最多返回的场次数，默认 30")
+    sessions.add_argument("--all", dest="pending_only", action="store_false", help="包括历史场次")
+    for action, help_text in (
+        ("materials", "读取当前批次的复盘材料与关键帧路径"),
+        ("submit", "从标准输入读取包含 job_id、batch、result 的 JSON 对象，写回一批结果"),
+        ("report", "读取已有复盘报告"),
+    ):
+        command = sub.add_parser(action, help=help_text, description=help_text)
+        command.add_argument("session_id", type=int, metavar="ID", help="场次 ID")
+
+
+def _codex(root: Path, args: argparse.Namespace) -> dict:
+    from .codex_bridge import ReviewTools
+
+    tools = ReviewTools(root)
+    if args.action == "status":
+        return tools.status()
+    if args.action == "list":
+        return tools.list_sessions(args.limit, args.pending_only)
+    if args.action == "materials":
+        return tools.materials(args.session_id)
+    if args.action == "report":
+        return tools.report(args.session_id)
+    if args.action != "submit":
+        raise ValueError("未知的复盘命令")
+    try:
+        payload = json.load(sys.stdin)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"标准输入的 JSON 格式有误，请检查第 {exc.lineno} 行第 {exc.colno} 列") from None
+    if (not isinstance(payload, dict) or not isinstance(payload.get("job_id"), str)
+            or type(payload.get("batch")) is not int or not isinstance(payload.get("result"), dict)):
+        raise ValueError("请通过标准输入提交包含 job_id 字符串、batch 整数和 result 对象的 JSON")
+    return tools.submit(args.session_id, payload["job_id"], payload["batch"], payload["result"])
 
 
 def main() -> None:
@@ -28,11 +68,25 @@ def main() -> None:
     sub.add_parser("serve").add_argument("--port", type=int, default=8765)
     sub.add_parser("sessions")
     sub.add_parser("probe").add_argument("room_url")
+    sub.add_parser("mcp", help="通过标准输入输出提供 Codex 复盘工具")
+    _codex_parser(sub.add_parser("codex", help="以 JSON 读取材料和提交复盘"))
     args = parser.parse_args()
     root = args.data.expanduser().resolve()
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    logging.basicConfig(level=logging.WARNING if args.command == "mcp" else logging.INFO,
+                        stream=sys.stderr, format="%(asctime)s %(levelname)s %(message)s")
     try:
-        if args.command == "desktop":
+        if args.command == "mcp":
+            try:
+                from .codex_tools import create_server
+            except ModuleNotFoundError as exc:
+                if exc.name != "mcp":
+                    raise
+                raise RuntimeError("当前环境缺少 MCP 依赖，请更新老板看台项目依赖后重试") from None
+
+            create_server(root).run(transport="stdio")
+        elif args.command == "codex":
+            print(json.dumps(_codex(root, args), ensure_ascii=False, separators=(",", ":")))
+        elif args.command == "desktop":
             desktop(root)
         elif args.command in ("serve", "run"):
             asyncio.run(host(root, getattr(args, "port", None)))

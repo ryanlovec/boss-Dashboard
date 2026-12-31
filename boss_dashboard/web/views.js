@@ -1,5 +1,5 @@
 import {api} from './api.js'
-import {action, tool, toggle, icon, esc, date, clock, number, empty, lookup, avatar, status, anchorStatus, options} from './ui.js'
+import {action, tool, toggle, icon, esc, date, clock, number, empty, lookup, avatar, status, statuses, anchorStatus, options, codexReady, codexAccess, sharedMaterials} from './ui.js'
 
 const add = () => action('edit', '添加主播', 'plus', 'primary')
 const upload = () => action('import', '导入录像', 'upload')
@@ -15,12 +15,29 @@ function healthRows(h) {
     ['video','FFmpeg','录像与封装',h.ffmpeg],
     ['live','StreamGet','直播源检测',h.streamget],
     ['file','MLX Whisper','本地转写',h.mlx_whisper],
-    ['pulse','Dycast','互动数据',h.dycast]
-  ].map(([glyph, name, label, ok]) => `<div class="health-row">${icon(glyph, 19)}<div><b>${name}</b><small>${label}</small></div>
-    <span class="status ${ok ? 'ready' : ''}">${ok ? (name==='Dycast' ? '监听中' : '已就绪') : (name==='Dycast' ? '未监听' : '未就绪')}</span></div>`).join('')
+    ['pulse','Dycast','互动数据',h.dycast,h.dycast ? '监听中' : '未监听'],
+    ['terminal','Codex CLI','复盘与问答',codexReady(h),!h.codex ? '未检测到' : h.codex_login ? '已登录' : '待登录']
+  ].map(([glyph, name, label, ok, text]) => `<div class="health-row">${icon(glyph, 19)}<div><b>${name}</b><small>${label}</small></div>
+    <span class="status ${ok ? 'ready' : ''}">${text || (ok ? '已就绪' : '未就绪')}</span></div>`).join('')
 }
 
-function sessionList(s, rows, compact = false) {
+export function environment(h) {
+  return `<h2>本机环境</h2>${h.dycast_error ? `<p class="notice">${esc(h.dycast_error)}</p>` : ''}
+    <div class="surface health">${healthRows(h)}</div>
+    <div class="codex-setup">
+      <p>${esc(h.codex_message || (codexReady(h) ? '已登录 ChatGPT' : codexAccess(h)))}</p>
+      ${codexReady(h) ? '' : `<small>在这台 Mac 的终端中执行以下命令，按提示用 ChatGPT 账号登录。</small>
+        <pre><code>${h.codex ? '' : 'brew install --cask codex\n'}codex login</code></pre>
+        <small>未登录时仍可录制、转写和查看本地报告。</small>`}
+    </div>`
+}
+
+export function reviewNotice(c) {
+  if (!c.codex_enabled) return '<p class="subtle">自动复盘已关闭。生成本地报告后，可在复盘工作台手动启动 Codex。</p>'
+  return `<p class="subtle">已开启自动复盘。处理完成后会使用当前 ChatGPT 账号的 Codex 额度，发送${sharedMaterials(c)}，不发送整段录像。<a class="inline-link" href="#settings">复盘设置</a></p>`
+}
+
+export function sessionList(s, rows, compact = false) {
   if (!rows.length) return empty('暂无场次，录制或导入后将显示在这里', compact ? '' : upload())
   return `<div class="list-wrap"><div class="session-list ${compact ? 'compact' : ''}">
     <div class="session-row labels"><span>主播</span><span>开始时间</span><span>时长</span>${compact ? '' : '<span>录像</span><span>文字稿</span><span>复盘报告</span>'}<span>状态</span><span></span></div>
@@ -103,9 +120,9 @@ export function anchors(s) {
 export function sessions(s, recording) {
   return heading('场次档案',upload()) + `<div class="toolbar">${search('搜索主播或日期')}
     <select id="status-filter" aria-label="筛选场次状态">${options([
-      ['','全部状态'],['recording','录制中'],['queued','排队中'],['processing','处理中'],['completed','已归档'],['error','异常'],['interrupted','已中断']
+      ['','全部状态'],...['recording','queued','processing','pending_review','reviewing','completed','error','interrupted'].map(code=>[code,statuses[code]])
     ], recording ? 'recording' : '')}</select></div>
-    <div class="surface">${sessionList(s, s.sessions)}</div>`
+    <div class="surface" id="session-rows">${sessionList(s, s.sessions)}</div>`
 }
 
 export function settings(s) {
@@ -116,14 +133,11 @@ export function settings(s) {
     <div class="section"><h2>监控与采集</h2>${action('customize','自定义六维指标','settings','small')}</div>${field('poll_seconds','开播检测间隔',5,600,'秒')}
     ${field('frame_interval','关键帧间隔',1,120,'秒')}
     ${field('dycast_port','Dycast 端口（填 0 关闭）',0,65535,'')}
-    <h2>云端复盘</h2>
-    <label class="setting"><span>启用云端分析<small>开启后会将复盘所需的文字和数据发送给云端模型。</small></span>${toggle('cloud_enabled','启用云端分析',c.cloud_enabled)}</label>
-    <label class="setting"><span>允许发送关键帧</span>${toggle('images_enabled','允许发送关键帧',c.images_enabled,!c.cloud_enabled)}</label>
-    <label class="setting"><span>完整分段复盘<small>默认快速复盘每场请求一次。分段会增加 API 费用，实际分析范围见报告。</small></span>${toggle('full_review','完整分段复盘',c.full_review,!c.cloud_enabled)}</label>
-    <label class="setting" id="request-setting" ${c.full_review&&c.cloud_enabled?'':'hidden'}><span>单场最多请求次数</span><input name="max_requests" type="number" required min="2" max="20" value="${esc(c.max_requests??6)}"></label>
-    <label class="setting"><span>模型名称</span><input type="text" name="model" required value="${esc(c.model)}"></label>
-    <label class="setting"><span>API 密钥<small>${c.api_key_set ? '已保存，留空将沿用现有密钥。' : '尚未设置'}</small></span>
-      <input type="password" name="api_key" autocomplete="new-password" placeholder="${c.api_key_set ? '输入新密钥' : '输入密钥'}"></label>
+    <h2>Codex 复盘</h2>
+    <p class="subtle">复盘使用本机已登录的 ChatGPT 账号及其 Codex 额度。发送话术、时间码、统计数据、音频特征和六维标准，不发送整段录像。请只处理已获授权的材料。</p>
+    <label class="setting"><span>自动复盘<small>下播、导入录像或补充材料后，自动生成六维评价和改进建议。开启时也会处理待复盘场次。关闭后仍可手动复盘和提问。</small></span>${toggle('codex_enabled','自动复盘',c.codex_enabled)}</label>
+    <label class="setting"><span>允许向 Codex 发送关键帧<small>供镜头表现分析使用。关闭后，抽取的画面只保留在本机。</small></span>${toggle('images_enabled','允许向 Codex 发送关键帧',c.images_enabled)}</label>
+    <label class="setting"><span>分段复盘<small>按时段分别分析再汇总，适合长场次。会花费更多时间和 Codex 额度。</small></span>${toggle('full_review','分段复盘',c.full_review)}</label>
     <div class="form-actions"><button class="btn primary" type="submit">保存设置</button></div>
-  </form><section><h2>本机环境</h2>${s.health.dycast_error ? `<p class="notice">${esc(s.health.dycast_error)}</p>` : ''}<div class="surface health">${healthRows(s.health)}</div></section></div>`
+  </form><section id="environment" aria-live="polite">${environment(s.health)}</section></div>`
 }

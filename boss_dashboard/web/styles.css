@@ -35,7 +35,9 @@
 .dimensions>div>span{font-size:11px;color:var(--lime)}
 .dimensions textarea{font-size:12px}
 .inline-check{margin-bottom:16px;font-size:13px}
-.cloud-tip{display:block;color:var(--muted);font-size:12px;padding:12px 0 0}
+.review-hint,.ask .subtle{color:var(--muted);font-size:12px;line-height:1.7}
+.review-hint{margin:0 0 14px}
+.ask .subtle{margin-top:6px}
 .review-bar{margin-bottom:14px}
 #pick{max-width:clamp(165px,27vw,380px);text-overflow:ellipsis;overflow:hidden}
 .summary-strip{display:flex;align-items:center;flex-wrap:wrap;gap:22px;padding-top:20px}

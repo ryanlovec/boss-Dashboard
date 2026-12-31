@@ -1,6 +1,6 @@
 import {api} from './api.js'
-import {action, tool, esc, date, number, clock, empty, lookup, options, status, $, asText, metrics, stat} from './ui.js'
-import {heading} from './views.js'
+import {action, tool, esc, date, number, clock, empty, lookup, options, status, $, asText, metrics, stat, sessionBusy, codexReady, codexAccess} from './ui.js'
+import {heading, reviewNotice} from './views.js'
 import {radar} from './radar.js'
 
 function selectSession(s,id) {
@@ -13,23 +13,44 @@ function entries(rows) {
     <p>${esc(f.observation)}</p><small>${esc(asText(f.evidence))}</small>
     ${f.suggestion?`<p class="advice">${esc(f.suggestion)}</p>`:''}</article>`).join('')
 }
-function reportDetails(report) {
-  const items=(report.findings || []).map(f=>f.category)
+function reviewHeader(s,r,report) {
+  const busy=sessionBusy(r.status)
+  const warnings=r.error || (report.warnings || []).join('。')
+  const hint=[]
+  if (r.status==='reviewing') {
+    const progress=r.review_total>1 ? `分析第 ${r.review_batch} / ${r.review_total} 段` : '复盘'
+    hint.push(`Codex 正在${progress}，完成后会自动更新报告和六维评分。`)
+  }
+  if (r.status==='pending_review') {
+    hint.push('本地报告已生成，可先补充文字稿或经营数据。')
+    if (r.manual_review) hint.push('已提交手动复盘，等待 Codex 处理。')
+    else if (!s.settings.codex_enabled) hint.push('自动复盘已关闭，可手动启动或交给 Codex 处理。')
+  }
+  if (!busy && !codexReady(s.health)) hint.push(codexAccess(s.health)+'，即可使用 Codex 复盘。')
+  if (!busy && codexReady(s.health) && !s.settings.images_enabled) hint.push('关键帧仅保存在本机。')
+  return `<div class="review-bar"><div class="identity">${status(r.status)}<b>${esc(lookup(s,r.anchor_id))}</b> <small>${date(r.started_at)}</small></div>
+    <div class="actions">${!busy ? action('transcript','导入文字稿','file','small')+action('metrics','导入数据','upload','small') : '处理完成后可导入数据'}</div>
+    </div>
+    ${warnings ? `<div class="notice">${esc(warnings)}</div>` : ''}
+    ${hint.length ? `<div class="review-hint">${esc(hint.join(''))} ${busy ? '' : '<a class="inline-link" href="#settings">复盘设置 →</a>'}</div>` : ''}`
+}
+
+function reportDetails(report,r) {
   const sources=report.statistics?.findings || []
-  const usage=report.usage
+  const source=report.source && !['Codex','本地统计'].includes(report.source) ? '历史报告' : report.source
+  const placeholder=sessionBusy(r.status) ? '处理完成后，报告会自动显示在这里。' : '暂无报告，导入文字稿或经营数据后可重新分析。'
   return `<section class="surface pad report-text">
-    <div class="section"><h2>复盘报告</h2><small>${esc(report.source)}</small></div>
-    <p>${esc(report.overview || '暂无报告，导入文字稿或经营数据后可重新分析。')}</p>
-    ${items.length?entries(report.findings):''}
+    <div class="section"><h2>复盘报告</h2><small>${esc(source)}</small></div>
+    <p>${esc(report.overview || placeholder)}</p>
+    ${report.findings?.length?entries(report.findings):''}
     ${report.actions?.length ? `<h3>下场行动</h3><ul>${report.actions.map(item=>`<li>${esc(asText(item))}</li>`).join('')}</ul>`:''}
     ${sources.length ? `<details><summary>本地统计 · ${sources.length} 条关联</summary>${entries(sources)}</details>`:''}
-    ${report.coverage?`<p class="subtle">${esc(asText(report.coverage))}</p>`:''}
-    ${usage ? `<small>输入 ${number(usage.input_tokens)} · 输出 ${number(usage.output_tokens)} 个 Token</small>` : ''}
+    ${source==='Codex' && report.coverage?`<p class="subtle">${esc(asText(report.coverage))}</p>`:''}
   </section>`
 }
 
 function exportMenu(ctx,id,session) {
-  const formats=[['html','网页报告'],['pdf','打印为 PDF'],['docx','Word 文档'],['md','Markdown'],['json','JSON']]
+  const formats=session.has_report ? [['html','网页报告'],['pdf','打印为 PDF'],['docx','Word 文档'],['md','Markdown'],['json','JSON']] : []
   if (session.has_transcript) formats.push(['srt','SRT 字幕'],['txt','纯文字稿'])
   ctx.pop('导出本场',`<div class="export-grid">${formats.map(([key,label])=>
     `<a class="btn" href="${api.export(id,key)}" ${key==='pdf'?'target="_blank" rel="noopener"':'download'}>${esc(label)}</a>`).join('')}</div>`)
@@ -102,28 +123,22 @@ export async function review(ctx,id,initial) {
   const {view,state:s,signal,navigate,toast,failure,pop,reload}=ctx
   if (!id) {
     view.innerHTML=heading('复盘工作台',action('import','导入录像','upload','primary'))+`
-      <div id="radar"></div>${empty('添加场次后，可按六个维度查看优势、短板与原片证据。',action('import','导入本地录像','upload'),'review')}`
+      <div id="radar"></div>${empty('录制或导入一场直播，即可查看话术、经营数据和六维复盘。',reviewNotice(s.settings),'review')}`
     radar(ctx,$('#radar'),[],null)
     return
   }
   view.innerHTML=heading('复盘工作台')+empty('正在读取本场档案…','','clock')
-  const data=await api.session(id)
+  let data=await api.session(id)
   if(signal.aborted) return
-  const r=data.session
-  const segments=data.segments||[], frames=data.frames||[], rows=data.metrics||[], report=data.report || {}, notes=data.notes||[]
-  const busy=['processing','queued','recording'].includes(r.status)
+  let r=data.session
+  const segments=data.segments||[], frames=data.frames||[], rows=data.metrics||[], notes=data.notes||[]
   const activeMetrics=Object.keys(metrics).filter(k=>rows.some(row=>Number.isFinite(row[k])))
   let duration=Math.max(1,r.summary?.duration||0,rows.at(-1)?.time||0,segments.at(-1)?.end||0,frames.at(-1)?.time||0)
   let current=initial, selected=-1, analysis, span='30', frameIndex=-1
   const summary=Object.keys(metrics).filter(k=>Number.isFinite(r.summary?.[k]))
-  const warnings=(report.warnings || []).join('。')
   view.innerHTML=heading('复盘工作台',selectSession(s,id)+tool('reload','刷新场次','refresh')+action('export','导出','download'))+`
-    <div class="review-bar"><div class="identity">${status(r.status)}<b>${esc(lookup(s,r.anchor_id))}</b> <small>${date(r.started_at)}</small></div>
-      <div class="actions">${!busy ? action('transcript','导入文字稿','file','small')+action('metrics','导入数据','upload','small') : '处理完成后可导入数据'}</div>
-    </div>
-    ${r.error || warnings ? `<div class="notice">${esc(r.error || warnings)}</div>` : ''}
+    <div id="review-status" aria-live="polite"></div>
     <div id="radar"></div>
-    ${!s.settings.cloud_enabled ? '<a class="cloud-tip" href="#settings">当前为本地模式。开启云端分析后可生成 AI 六维评估。　去设置 →</a>':''}
     ${summary.length?`<div class="summary-strip">${summary.map(k=>`<div><small>${metrics[k]}</small><b>${stat(k,r.summary[k])}</b></div>`).join('')}</div>`:''}
     <div class="review-grid" id="evidence">
       <section class="surface pad playback">
@@ -141,9 +156,9 @@ export async function review(ctx,id,initial) {
         ${segments.length ? `<input type="search" id="phrase" placeholder="搜索本场原话" aria-label="搜索本场原话">
         <div class="phrases">${segments.map((t,i)=>`<button data-line="${i}"><time>${clock(t.start)}</time>${esc(t.text)}</button>`).join('')}</div>
         <div class="section"><h3>话术前后对比</h3><select id="window" aria-label="对比时间窗口">${options([5,15,30,60,120,300].map(t=>[t,'前后各 '+t+' 秒']),span)}</select></div>
-        <div id="compare"></div>` : empty('暂无文字稿，支持导入 SRT 或带时间戳的 JSON。',busy?'':action('transcript','导入文字稿','file'),'file')}
+        <div id="compare"></div>` : empty('暂无文字稿，支持导入 SRT 或带时间戳的 JSON。',action('transcript','导入文字稿','file'),'file')}
       </section></div>
-      ${reportDetails(report)}`
+      <div id="report"></div>`
   const player=$('video',view)
   const plot=$('#plot')
   $('#pick').onchange=e=>navigate('review/'+e.target.value)
@@ -187,7 +202,16 @@ export async function review(ctx,id,initial) {
     sync(t,true)
     if (scroll) $('#evidence').scrollIntoView({block:'start'})
   }
-  radar(ctx,$('#radar'),report.radar,id,seek,data.previous)
+  function showReport() {
+    r=data.session
+    const report=data.report || {}
+    $('#review-status').innerHTML=reviewHeader(ctx.state,r,report)
+    $('[data-do=export]',view).hidden=!r.has_report && !r.has_transcript
+    if (!segments.length) $('.script [data-do=transcript]').hidden=sessionBusy(r.status)
+    radar(ctx,$('#radar'),report.radar,id,seek,data.previous,r.status)
+    $('#report').innerHTML=reportDetails(report,r)
+  }
+  showReport()
   function showNotes() {
     $('#notes').innerHTML=notes.map(n=>`<div>${action('seek',clock(n.time),'tag','text',n.time)}${esc(n.text)}</div>`).join('')
   }
@@ -236,9 +260,19 @@ export async function review(ctx,id,initial) {
   curve()
   sync(initial,true)
   if (initial && !player) seek(initial)
-  document.addEventListener('session-status',e=>{
-    if(e.detail && (e.detail.status!==r.status || e.detail.has_report!==r.has_report) && (!player||player.paused)) reload().catch(failure)
-  },{signal})
+  ctx.update=async next=>{
+    const row=next.sessions.find(item=>item.id===id)
+    if(!row) return navigate('sessions')
+    const changed=['status','error','has_report','report_updated','review_batch','manual_review'].some(k=>row[k]!==r[k])
+    const accessChanged=next.health.codex_login!==ctx.state.health.codex_login || next.health.codex!==ctx.state.health.codex
+    const settingsChanged=JSON.stringify(next.settings)!==JSON.stringify(ctx.state.settings)
+    // 本地处理会改动整条时间轴。Codex 只写回报告，回看录像时保留播放、搜索和对比位置。
+    const preparing=code=>['recording','queued','processing'].includes(code)
+    if ((preparing(r.status) && !preparing(row.status)) || row.has_video!==r.has_video) return reload()
+    if (changed) data=await api.session(id)
+    ctx.state=next
+    if (!signal.aborted && (changed || accessChanged || settingsChanged)) showReport()
+  }
   view.addEventListener('click',async e=>{
     const line=e.target.closest('[data-line]')
     if(line) return seek(segments[Number(line.dataset.line)].start,false)
@@ -251,7 +285,7 @@ export async function review(ctx,id,initial) {
       btn.disabled=true
       try {
         await api.retry(id)
-        toast('已提交重新分析')
+        toast('已提交本场复盘')
         await reload()
       } catch(error) {failure(error)}
       finally {btn.disabled=false}
@@ -261,7 +295,8 @@ export async function review(ctx,id,initial) {
       pop(transcript?'导入带时间戳的文字稿':'导入经营数据',`<label>${transcript?'SRT 或 JSON 文件':'CSV、XLSX 或 JSONL 文件'}
         <input type="file" name="file" required accept="${transcript?'.srt,.json':'.csv,.xlsx,.jsonl'}"></label>
         ${transcript?'':'<label hidden id="offset-label">第一条互动对应的录像秒数（仅 JSONL，可为负数）<input type="number" name="offset" step="any" value="0" min="-604800" max="604800"></label>'}
-        <p class="subtle">${transcript?'JSON 需含 segments 数组，每段含 start、end 和 text。':'时间以录像开始为原点，使用秒数或时分秒。支持在线人数、进场人数、评论、商品点击和支付订单等字段。'}</p>`,'导入',async data=>{
+        <p class="subtle">${transcript?'JSON 需含 segments 数组，每段含 start、end 和 text。':'时间以录像开始为原点，使用秒数或时分秒。支持在线人数、进场人数、评论、商品点击和支付订单等字段。'}</p>
+        ${reviewNotice(ctx.state.settings)}`,'导入',async data=>{
           await api[key](id,data)
           await reload()
           return '已导入'

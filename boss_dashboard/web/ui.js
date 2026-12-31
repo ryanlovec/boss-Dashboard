@@ -61,9 +61,14 @@ export const avatar = name => `<span class="avatar">${esc(Array.from(name || '?'
 export const statuses = {
   live:'直播中',offline:'未开播',unknown:'待检测',paused:'已暂停',error:'异常',
   recording:'录制中',queued:'排队中',processing:'处理中',completed:'已归档',interrupted:'已中断',
+  pending_review:'待复盘',reviewing:'复盘中',
   local:'仅本地',ready:'已就绪',missing:'未就绪'
 }
 export const status = code => `<span class="status ${esc(code)}">${esc(statuses[code] || '未知')}</span>`
+export const sessionBusy = code => ['recording','queued','processing','reviewing'].includes(code)
+export const codexReady = h => h.codex && h.codex_login
+export const codexAccess = h => !h.codex ? '请先安装 Codex CLI' : '请用 ChatGPT 账号登录 Codex CLI'
+export const sharedMaterials = c => '话术、时间码、统计数据、音频特征和六维标准' + (c.images_enabled ? '，以及抽取的关键帧' : '')
 export const anchorStatus = (state, a) => !a.room_url ? 'local' :
   !a.auto_monitor || !state.monitoring ? 'paused' : a.monitor_status || 'unknown'
 export const metrics = {
