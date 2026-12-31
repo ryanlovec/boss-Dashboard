@@ -142,7 +142,7 @@ class Dashboard:
         client = await self.health.read()
         health = {**self.deps, **client, "free_gb": round(shutil.disk_usage(self.db.path.parent).free / 2**30, 1),
                   "dycast": self.service.receiver is not None, "dycast_error": self.service.receiver_error}
-        return dict(anchors=anchors, sessions=sessions, health=health,
+        return dict(anchors=anchors, sessions=sessions, health=health, update=self.service.updates.status(),
                     monitoring=config.pop("monitoring"), settings=config)
 
     async def settings(self, data: dict):

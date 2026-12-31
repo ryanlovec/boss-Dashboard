@@ -146,5 +146,8 @@ export function settings(s) {
     <label class="setting"><span>API Key<small>保存在 Mac 钥匙串</small></span><input type="password" autocomplete="new-password" name="deepseek_key" maxlength="512" placeholder="${c.deepseek_key_set ? '已保存，留空不更改' : '粘贴 DeepSeek 密钥'}"></label>
     ${c.deepseek_key_set?'<label class="inline-check"><input type="checkbox" name="deepseek_delete"> 保存时删除密钥并关闭预筛</label>':''}
     <div class="form-actions"><button class="btn primary" type="submit">保存设置</button></div>
-  </form><section id="environment" aria-live="polite">${environment(s.health)}</section></div>`
+  </form><div>
+    <section id="app-update" class="surface pad" aria-label="应用更新"></section>
+    <section id="environment" aria-live="polite">${environment(s.health)}</section>
+  </div></div>`
 }

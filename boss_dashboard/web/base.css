@@ -182,7 +182,12 @@ kbd{border:1px solid var(--line);background:var(--surface);border-bottom-width:2
 .labels{background:var(--rail);min-height:43px;font-size:12px;color:var(--dim)}
 .row-error{grid-column:1/-1;font-size:12px}
 .settings-grid{margin-top:6px}
-.settings-grid>section>h2{margin-bottom:14px}
+#environment>h2{margin-bottom:14px}
+#app-update{display:grid;gap:10px;margin-bottom:22px}
+#app-update .setting{padding:0}
+#app-update .versions{border-top:1px solid var(--line);padding-top:10px;line-height:1.8}
+#app-update [role=status]{font-size:13px;overflow-wrap:anywhere}
+#app-update progress{flex:1;min-width:0;accent-color:var(--accent)}
 #settings-form>h2:not(:first-child){margin:28px 0 8px}
 .setting{padding:16px 0;font-size:14px}
 .setting small{max-width:32em;margin-top:4px}

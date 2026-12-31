@@ -13,6 +13,7 @@ from . import codex_client, review
 from .codex_bridge import ReviewTools, analyze
 from .analytics import save_json
 from .db import Database
+from .desktop_updates import DesktopUpdates
 from .dycast import DycastReceiver
 from .models import Anchor, LiveSession, StreamSnapshot, utc_now
 from .portals import Portals
@@ -50,6 +51,7 @@ class MonitoringService:
         self.job_ready = asyncio.Event()
         self.review_ready = asyncio.Event()
         self.portals = Portals(db, self.job_ready, self.review_ready)
+        self.updates = DesktopUpdates(self)
         self.reviews = ReviewTools(db.path.parent)
         self.routes: dict[str, int] = {}
 
@@ -97,6 +99,7 @@ class MonitoringService:
         jobs = asyncio.create_task(self.postprocess())
         analysis = asyncio.create_task(self.review_pending())
         reports = asyncio.create_task(self.portals.run())
+        updates = asyncio.create_task(self.updates.run())
         try:
             while not self.stop_event.is_set():
                 self.wakeup.clear()
@@ -112,7 +115,9 @@ class MonitoringService:
             jobs.cancel()
             analysis.cancel()
             reports.cancel()
-            await asyncio.gather(jobs, analysis, reports, *(w[2] for w in self.workers.values()), return_exceptions=True)
+            updates.cancel()
+            await asyncio.gather(jobs, analysis, reports, updates, *(w[2] for w in self.workers.values()),
+                                 return_exceptions=True)
             if self.receiver:
                 await self.receiver.close()
 
@@ -146,7 +151,7 @@ class MonitoringService:
                 op.update(monitor_status="live" if snapshot.is_live else "offline", error=None)
                 if not snapshot.is_live:
                     op.pop("online", None)
-                if snapshot.is_live and snapshot.record_url and anchor.auto_record:
+                if snapshot.is_live and snapshot.record_url and anchor.auto_record and not self.updates.restarting:
                     await self._record_one(anchor, snapshot, stop)
             except Exception as exc:
                 op.update(monitor_status="error", error=f"监控失败（{type(exc).__name__}），将自动重试")
@@ -222,7 +227,7 @@ class MonitoringService:
 
     async def review_pending(self):
         """每次只向 Codex 交付一批。暂停、未登录或额度不足均保留本地结果。"""
-        while not self.stop_event.is_set():
+        while not self.stop_event.is_set() and not self.updates.restarting:
             self.review_ready.clear()
             sid = self.db.claim_review(time.time())
             if sid is None:
@@ -254,7 +259,7 @@ class MonitoringService:
 
     async def postprocess(self):
         # SQLite 保存队列，单个消费者限制本地推理内存，并与监控轮询解耦。
-        while not self.stop_event.is_set():
+        while not self.stop_event.is_set() and not self.updates.restarting:
             self.job_ready.clear()
             sid = self.db.pending(time.time())
             if sid is None:

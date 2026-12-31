@@ -49,6 +49,7 @@ struct SettingsWorkspace: View {
     let settings: JSON
     let health: JSON
     let anchors: [JSON]
+    let update: JSON
     let refresh: () async -> Void
     let editCriteria: () -> Void
     @State private var draft: SettingsDraft
@@ -57,12 +58,13 @@ struct SettingsWorkspace: View {
     @State private var message = ""
     @State private var failed = false
 
-    init(client: DashboardClient, settings: JSON, health: JSON, anchors: [JSON],
+    init(client: DashboardClient, settings: JSON, health: JSON, anchors: [JSON], update: JSON,
          refresh: @escaping () async -> Void, editCriteria: @escaping () -> Void) {
         self.client = client
         self.settings = settings
         self.health = health
         self.anchors = anchors
+        self.update = update
         self.refresh = refresh
         self.editCriteria = editCriteria
         _draft = State(initialValue: SettingsDraft(settings))
@@ -80,7 +82,10 @@ struct SettingsWorkspace: View {
                         review
                         deepSeek
                     }.frame(maxWidth: .infinity)
-                    LocalEnvironment(health: health).frame(minWidth: 230, idealWidth: 250, maxWidth: 300)
+                    VStack(spacing: 16) {
+                        UpdateSettings(client: client, info: update, refresh: refresh)
+                        LocalEnvironment(health: health)
+                    }.frame(minWidth: 230, idealWidth: 250, maxWidth: 300)
                 }.padding(22)
             }
             Divider()

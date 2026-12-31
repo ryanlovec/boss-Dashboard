@@ -61,7 +61,7 @@ elif [[ "$codex_bin" != /* || ! -f "$codex_bin" || ! -x "$codex_bin" ]]; then
 fi
 
 if (( needs_install )); then
-    [[ "${3:-}" == install ]] || exit 78
+    [[ "${3:-}" == install || "${3:-}" == prepare ]] || exit 78
     if [[ "$project" != "$resources" ]]; then
         /bin/mkdir -p "$project"
         /usr/bin/ditto "$resources/boss_dashboard" "$project/boss_dashboard"
@@ -92,4 +92,8 @@ if (( needs_install )); then
 fi
 
 cd "$project"
+if [[ "${3:-}" == prepare ]]; then
+    "$venv/bin/python" -I -c 'import boss_dashboard.runtime, sigstore, playwright.async_api'
+    exit 0
+fi
 exec "$runner" --data "$data_dir" desktop-service

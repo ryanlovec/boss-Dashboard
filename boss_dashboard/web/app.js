@@ -5,6 +5,7 @@ import {review} from './review.js'
 import {phones, team} from './panels.js'
 import {drawWave, dimensionEditor} from './radar.js'
 import {portalSettings} from './portals.js'
+import {updateSettings} from './updates.js'
 
 const menu = [
   ['home','直播总览'],['anchors','主播管理'],['sessions','场次档案'],['phones','手机控制'],
@@ -67,6 +68,7 @@ function render() {
     case 'settings':
       view.innerHTML = settings(state)
       portalSettings(context, id)
+      context.refreshUpdate = updateSettings(context)
       break
     case 'review': review(context,sessionID, Number(second)||0).catch(e=>pageError(e,signal)); break
     case 'phones': phones(context).catch(e=>pageError(e,signal)); break
@@ -96,6 +98,7 @@ async function reload(full = true) {
   if (route==='settings') {
     const keys=['codex','codex_login','codex_message','dycast','dycast_error']
     if (keys.some(k=>previous.health[k]!==state.health[k])) $('#environment').innerHTML=environment(state.health)
+    if (JSON.stringify(previous.update)!==JSON.stringify(state.update)) context.refreshUpdate(state.update)
     return context.update(state)
   }
   if (context.update) return context.update(state)

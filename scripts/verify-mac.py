@@ -10,13 +10,14 @@ from pathlib import Path
 from urllib.request import urlopen
 
 
-def verify(base):
+def verify(base, *, native=False):
     with urlopen(base + "/api/state", timeout=20) as response:
         state = json.load(response)
     assert not state["anchors"] and not state["sessions"]
     assert len(state["settings"]["dimensions"]) == 6
     assert len(state["settings"]["commerce_dimensions"]) == 6
     assert state["settings"]["commerce_dimensions"][0]["name"] == "钩子力"
+    assert state["update"]["supported"] is native, state["update"]
     assert not state["settings"]["deepseek_enabled"]
     for tool in ("ffmpeg", "ffprobe", "streamget", "mlx_whisper"):
         assert state["health"][tool], tool
@@ -45,10 +46,12 @@ def check(app, data):
             backend.stdin.close()
         assert backend.wait(timeout=30) == 0
 
-    # 用真正的 AppKit 进程拉起后台；服务日志在继承的 stderr 上报告随机端口。
+    subprocess.run([*command, "prepare"], env=env, check=True, timeout=90)
+    # 使用正式安装器同样的升级启动参数，确认服务就绪后才能写回成功。
+    marker = data / (".update-ready-" + "a"*32)
     log = data / "native.log"
     with log.open("wb") as errors, subprocess.Popen(
-        [str(app / "Contents/MacOS/BossDashboard"), "--data", str(data)],
+        [str(app / "Contents/MacOS/BossDashboard"), "--data", str(data), "--update-ready", str(marker)],
         env=env, stderr=errors,
     ) as native:
         try:
@@ -56,8 +59,12 @@ def check(app, data):
                 trace = log.read_text(errors="replace")
                 match = re.search(r"http://127\.0\.0\.1:\d+", trace)
                 if match and native.poll() is None:
-                    verify(match.group())
-                    time.sleep(2)
+                    verify(match.group(), native=True)
+                    for _ in range(30):
+                        if marker.is_file():
+                            break
+                        time.sleep(0.5)
+                    assert marker.read_text().strip() == os.environ["GITHUB_RUN_NUMBER"] + "." + os.environ["GITHUB_RUN_ATTEMPT"]
                     assert native.poll() is None
                     print("AppKit process and child service running", flush=True)
                     return
@@ -73,5 +80,12 @@ def check(app, data):
 if __name__ == "__main__":
     if sys.platform != "darwin" or not os.environ.get("GITHUB_ACTIONS"):
         raise SystemExit("此检查仅用于全新 macOS CI 运行器")
+    from boss_dashboard.desktop_updates import unpack, version
+    app = Path(sys.argv[1]).resolve()
     with tempfile.TemporaryDirectory(prefix="老板看台 QA ") as root:
-        check(Path(sys.argv[1]).resolve(), Path(root))
+        folder = Path(root).resolve()
+        archive = app.parent.parent / "BossDashboard-AppleSilicon.zip"
+        expanded = unpack(archive, folder / "stage", version(app))
+        subprocess.run(["/usr/bin/codesign", "--verify", "--strict", str(expanded)], check=True)
+        (folder / "data").mkdir()
+        check(expanded, folder / "data")

@@ -269,7 +269,7 @@ struct DashboardShell: View {
         case .phone: PhoneWorkspace(client: client, anchors: model.anchors)
         case .settings:
             SettingsWorkspace(client: client, settings: model.settings, health: model.health, anchors: model.anchors,
-                              refresh: reload, editCriteria: editCriteria)
+                              update: model.snapshot["update"], refresh: reload, editCriteria: editCriteria)
         }
     }
 }

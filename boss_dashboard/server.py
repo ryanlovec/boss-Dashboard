@@ -128,6 +128,8 @@ class Routes:
         if action == "phones":
             return web.json_response({"devices": await self.phones.devices()})
         body = await form_data(request)
+        if action == "update":
+            return web.json_response(self.board.service.updates.request(body.get("action")))
         if action == "monitor":
             return web.json_response(await self.board.settings({"monitoring": body["enabled"]}))
         if action == "settings":
@@ -247,13 +249,26 @@ class Routes:
 
 
 def application(board: Dashboard) -> web.Application:
-    app = web.Application(middlewares=[local_only])
+    @web.middleware
+    async def track_writes(request, handler):
+        if request.method != "POST" and not request.path.endswith("/clip"):
+            return await handler(request)
+        updates = board.service.updates
+        if updates.restarting:
+            return web.json_response({"error": "看台正在升级，重启后请重试"}, status=503)
+        updates.requests += 1
+        try:
+            return await handler(request)
+        finally:
+            updates.requests -= 1
+
+    app = web.Application(middlewares=[local_only, track_writes])
     r = Routes(board)
     sid = r"/api/sessions/{sid:\d+}"
     aid = r"/api/anchors/{aid:\d+}"
     app.add_routes([
         web.get("/api/{action:state|team|phones}", r.general),
-        web.post("/api/{action:monitor|settings|ask}", r.general),
+        web.post("/api/{action:monitor|settings|ask|update}", r.general),
         web.post("/api/anchors", r.edit), web.post(aid, r.edit),
         web.post(aid + "/portals/{source:douyin|qianchuan}", r.portal),
         web.post(aid + "/{action:delete|stop}", r.edit), web.get(aid + "/preview", r.preview),

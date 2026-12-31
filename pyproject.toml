@@ -1,11 +1,12 @@
 [project]
 name = "boss-dashboard"
-version = "0.6.0"
+version = "0.7.0"
 description = "老板看台 Boss Dashboard core service"
 requires-python = ">=3.10"
 dependencies = [
     "aiohttp>=3.12,<4", "Pillow>=10.1", "openpyxl>=3.1", "python-docx>=1.1",
     "filelock>=3.16", "jsonschema>=4.20", "mcp>=1.12,<2", "playwright>=1.50,<2",
+    "sigstore>=4.5,<5; sys_platform == 'darwin'",
     "tomli>=2; python_version < '3.11'", "keyring>=25; sys_platform == 'darwin'",
 ]
 

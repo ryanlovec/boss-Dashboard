@@ -48,7 +48,7 @@ CREATE TABLE IF NOT EXISTS portal_sync (
 
 DEFAULTS = dict(dimensions=[], custom_dimensions=[], codex_enabled=True, deepseek_enabled=False, deepseek_key_set=False,
                 images_enabled=True, frame_interval=10,
-                poll_seconds=20, dycast_port=0, monitoring=True, full_review=False)
+                poll_seconds=20, dycast_port=0, monitoring=True, full_review=False, auto_update=True)
 
 
 class Database:

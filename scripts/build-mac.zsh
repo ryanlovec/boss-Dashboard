@@ -14,6 +14,8 @@ fi
 
 version=$(/usr/bin/awk -F'"' '/^version *=/ {print $2; exit}' pyproject.toml)
 build=$(/bin/date '+%Y%m%d-%H%M%S')-$$
+number="${GITHUB_RUN_NUMBER:-0}.${GITHUB_RUN_ATTEMPT:-0}"
+[[ "$number" == <->.<-> ]] || exit 1
 out="$PWD/dist/mac-$build"
 image="$out/安装"
 app="$image/老板看台.app"
@@ -56,6 +58,7 @@ cat > "$contents/Info.plist" <<PLIST
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>$version</string>
     <key>CFBundleVersion</key><string>$version</string>
+    <key>BossUpdateBuild</key><string>$number</string>
     <key>CFBundleIconFile</key><string>BossDashboard.icns</string>
     <key>LSMinimumSystemVersion</key><string>13.0</string>
     <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
@@ -73,6 +76,15 @@ iconset="$PWD/dist/BossDashboard-$build.iconset"
 /usr/bin/touch "$resources/Ready"
 /usr/bin/codesign --force --sign - "$app"
 if (( local_mode )); then exit 0; fi
+python3 - "$app" "$out/BossDashboard-AppleSilicon.zip" <<'PY'
+from pathlib import Path
+import sys, zipfile
+app = Path(sys.argv[1])
+with zipfile.ZipFile(sys.argv[2], "w", zipfile.ZIP_DEFLATED) as archive:
+    for path in app.rglob("*"):
+        if path.is_file():
+            archive.write(path, path.relative_to(app.parent))
+PY
 /bin/ln -s /Applications "$image/Applications"
 # 目标 Mac 使用自己的 Codex CLI 和 ChatGPT 登录，磁盘映像仅附配置说明。
 /bin/cp MAC.md "$image/启动与复盘.md"

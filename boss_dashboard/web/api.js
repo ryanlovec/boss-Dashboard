@@ -67,6 +67,7 @@ export const api = {
   portal: (id, source, action, match) => request(anchor(id) + '/portals/' + path(source), {action, match}),
   preview: id => anchor(id) + '/preview?t=' + Date.now(),
   settings: data => request('/api/settings', data),
+  appUpdate: action => request('/api/update', {action}),
   importVideo: (data, progress) => upload('/api/import', data, progress),
   session: id => request(session(id)),
   analysis: id => request(session(id) + '/analysis'),

@@ -37,6 +37,14 @@ final class LocalService: ObservableObject {
             return
         }
         let p = Process(), input = Pipe(), output = Pipe()
+        var env = ProcessInfo.processInfo.environment
+        env.removeValue(forKey: "BOSS_DESKTOP_BUNDLE")
+        env.removeValue(forKey: "BOSS_DESKTOP_PID")
+        if bundle.url(forResource: "BUILD_ID", withExtension: nil) != nil {
+            env["BOSS_DESKTOP_BUNDLE"] = bundle.bundleURL.path
+            env["BOSS_DESKTOP_PID"] = String(ProcessInfo.processInfo.processIdentifier)
+        }
+        p.environment = env
         p.executableURL = URL(fileURLWithPath: "/bin/zsh")
         p.arguments = [script.path, "--service", root.path, install ? "install" : "start"]
         p.currentDirectoryURL = codeRoot
@@ -74,9 +82,28 @@ final class LocalService: ObservableObject {
         guard !stopping else { return }
         if line.hasPrefix("BOSS_READY "), let url = URL(string: String(line.dropFirst("BOSS_READY ".count))),
            url.scheme == "http", url.host == "127.0.0.1", url.port != nil {
-            client = DashboardClient(base: url)
+            let connected = DashboardClient(base: url)
+            client = connected
+            confirmUpdate(connected)
+        } else if line == "BOSS_UPDATE_RESTART" && client != nil {
+            NSApp.terminate(nil)
         } else if line.hasPrefix("BOSS_ERROR ") {
             failureReason = String(line.dropFirst("BOSS_ERROR ".count))
+        }
+    }
+
+    private func confirmUpdate(_ connected: DashboardClient) {
+        let args = CommandLine.arguments
+        guard let i = args.firstIndex(of: "--update-ready"), args.indices.contains(i + 1),
+              let build = Bundle.main.infoDictionary?["BossUpdateBuild"] as? String else { return }
+        let marker = URL(fileURLWithPath: args[i + 1]).standardizedFileURL
+        guard marker.deletingLastPathComponent().resolvingSymlinksInPath().path == root.resolvingSymlinksInPath().path,
+              marker.lastPathComponent.range(of: #"^\.update-ready-[a-f0-9]{32}$"#, options: .regularExpression) != nil
+              else { return }
+        Task {
+            guard let status = try? await connected.get("/api/state"), status["update"]["supported"].bool,
+                  status["update"]["current"].string.hasSuffix("构建 " + build), !stopping else { return }
+            try? Data(build.utf8).write(to: marker, options: .atomic)
         }
     }
 
@@ -140,6 +167,7 @@ final class BossApplication: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let service = LocalService()
     private let model = Workspace()
     private var window: NSWindow!
+    private var termination: DispatchSourceSignal?
 
     static func main() {
         let app = NSApplication.shared
@@ -150,6 +178,11 @@ final class BossApplication: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        signal(SIGTERM, SIG_IGN)
+        let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+        source.setEventHandler { NSApp.terminate(nil) }
+        termination = source
+        source.resume()
         NSApp.appearance = NSAppearance(named: .aqua)
         NSApp.mainMenu = makeMenu()
         let controller = NSHostingController(rootView: LaunchView(service: service, model: model))
