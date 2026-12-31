@@ -5,6 +5,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 from urllib.request import urlopen
@@ -29,11 +30,14 @@ def check(app, data):
     env = dict(os.environ, BOSS_DASHBOARD_CODEX_BIN=str(data / "disabled"))
     command = ["/bin/zsh", str(script), "--service", str(data)]
     # 先确认首次启动不会未经确认安装，再以安装按钮使用的参数启动。
-    startup = subprocess.run([*command, "start"], stdin=subprocess.DEVNULL, env=env, check=False)
+    print("Checking first launch and runtime installation", flush=True)
+    startup = subprocess.run([*command, "start"], stdin=subprocess.DEVNULL, env=env, check=False, timeout=30)
     if startup.returncode != 78:
         raise RuntimeError(f"Expected first-run setup, got {startup.returncode}")
     with subprocess.Popen([*command, "install"], env=env, stdin=subprocess.PIPE,
                           stdout=subprocess.PIPE, text=True) as backend:
+        deadline = threading.Timer(240, backend.kill)
+        deadline.start()
         try:
             for line in backend.stdout:
                 if line.startswith("BOSS_READY "):
@@ -43,13 +47,20 @@ def check(app, data):
             else:
                 raise RuntimeError("Packaged backend failed to start")
         finally:
+            deadline.cancel()
             backend.stdin.close()
-        assert backend.wait(timeout=30) == 0
+            try:
+                assert backend.wait(timeout=30) == 0
+            except subprocess.TimeoutExpired:
+                backend.kill()
+                raise RuntimeError("Service did not exit after stdin closed") from None
 
+    print("Checking isolated update environment", flush=True)
     subprocess.run([*command, "prepare"], env=env, check=True, timeout=90)
     # 使用正式安装器同样的升级启动参数，确认服务就绪后才能写回成功。
     marker = data / (".update-ready-" + "a"*32)
     log = data / "native.log"
+    print("Checking native relaunch and version acknowledgement", flush=True)
     with log.open("wb") as errors, subprocess.Popen(
         [str(app / "Contents/MacOS/BossDashboard"), "--data", str(data), "--update-ready", str(marker)],
         env=env, stderr=errors,
@@ -75,6 +86,12 @@ def check(app, data):
         finally:
             if native.poll() is None:
                 native.terminate()
+                try:
+                    native.wait(timeout=20)
+                except subprocess.TimeoutExpired:
+                    native.kill()
+                    raise RuntimeError("Native quit timed out\n" + log.read_text(errors="replace")[-1200:]) from None
+            print("AppKit process exited", flush=True)
 
 
 if __name__ == "__main__":
