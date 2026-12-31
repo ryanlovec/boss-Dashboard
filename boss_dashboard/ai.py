@@ -127,14 +127,18 @@ def _sample(segments: list[dict], metrics: list[dict], frames: list[dict], full:
             index = bisect_left(times, t) - 1
             if index >= 0 and t - times[index] <= 60:
                 peaks[index] = None
+    priority = [i for i, q in enumerate(quotes) if q.get("priority")]
+    motion = [i for i, q in enumerate(quotes) if q.get("observations", {}).get("motion")]
+    for index in priority + _spread(motion, 4):
+        peaks[index] = None
     if compact:
-        order = _compact_order(len(quotes), list(peaks), candidates)
+        order = _compact_order(len(quotes), list(peaks), (candidates[:3] + priority + candidates[3:]))
     elif full:
         order = range(len(quotes))
     else:
-        priority = set(peaks) | set(range(min(2, len(quotes))))
-        rest = [i for i in range(len(quotes)) if i not in priority]
-        order = sorted(list(priority) + _spread(rest, _MAX_QUOTES - len(priority)))
+        core = list(dict.fromkeys([*range(min(2, len(quotes))), *priority, *_spread(motion, 4), *peaks]))[:36]
+        rest = [i for i in range(len(quotes)) if i not in core]
+        order = sorted(core + _spread(rest, 48 - len(core)))
     rows = []
     for index in order:
         quote = quotes[index]
@@ -142,6 +146,8 @@ def _sample(segments: list[dict], metrics: list[dict], frames: list[dict], full:
         end = max(start, end) if _number(end) else start
         row = {"ref": index, "line": quote.get("line"), "time": start, "quote": quote["text"],
                "evidence": _evidence(series, start, end)}
+        if quote.get("observations"):
+            row["observations"] = quote["observations"]
         if quote.get("audio"):
             row["audio"] = {k: v for k, v in quote["audio"].items()
                             if k in ("chars_per_minute", "pause_before", "rms_dbfs") and _number(v)}
@@ -270,7 +276,7 @@ def _finding_evidence(row: dict, category: str) -> str:
 def prepare(folder: Path, segments: list[dict], metrics: list[dict], frames: list[dict],
             dimensions: list[dict], full: bool, *, candidates: list[int] | None = None) -> dict:
     batches, peaks, total, chars = _sample(segments, metrics, frames, full, candidates)
-    limit = 6 if candidates is not None else _MAX_IMAGES
+    limit = _MAX_IMAGES if full else 6
     seen = set()
     parts = []
     for rows in batches:

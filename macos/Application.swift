@@ -6,7 +6,6 @@ import SwiftUI
 final class LocalService: ObservableObject {
     @Published private(set) var client: DashboardClient?
     @Published private(set) var message = "正在启动本机服务…"
-    @Published private(set) var installNeeded = false
     @Published private(set) var failed = false
     @Published private(set) var stopping = false
     private var child: Process?
@@ -20,12 +19,11 @@ final class LocalService: ObservableObject {
         }
     }
 
-    func start(install: Bool = false) {
+    func start() {
         guard child == nil, !stopping else { return }
         failed = false
         failureReason = nil
-        installNeeded = false
-        message = install ? "正在安装本机依赖，首次下载需要一些时间…" : "正在启动本机服务…"
+        message = "正在检查本机环境…"
         let bundle = Bundle.main
         // 开发版位于仓库 dist 下。独立分发版只从已签名的资源目录加载启动脚本。
         let codeRoot = bundle.url(forResource: "BUILD_ID", withExtension: nil) != nil
@@ -46,7 +44,7 @@ final class LocalService: ObservableObject {
         }
         p.environment = env
         p.executableURL = URL(fileURLWithPath: "/bin/zsh")
-        p.arguments = [script.path, "--service", root.path, install ? "install" : "start"]
+        p.arguments = [script.path, "--service", root.path, "start"]
         p.currentDirectoryURL = codeRoot
         p.standardInput = input
         p.standardOutput = output
@@ -85,6 +83,8 @@ final class LocalService: ObservableObject {
             let connected = DashboardClient(base: url)
             client = connected
             confirmUpdate(connected)
+        } else if line.hasPrefix("BOSS_SETUP "), client == nil {
+            message = String(line.dropFirst("BOSS_SETUP ".count))
         } else if line == "BOSS_UPDATE_RESTART" && client != nil {
             NSApp.terminate(nil)
         } else if line.hasPrefix("BOSS_ERROR ") {
@@ -115,11 +115,8 @@ final class LocalService: ObservableObject {
             NSApp.terminate(nil)
             return
         }
-        installNeeded = status == 78
-        failed = !installNeeded
-        message = installNeeded
-            ? "首次使用或版本更新需要联网安装 Python、直播采集和转写依赖。依赖将保存在独立环境中。"
-            : failureReason ?? "本机服务已停止。请检查 Python、FFmpeg、Node 与网络，或从终端启动查看具体错误。"
+        failed = true
+        message = failureReason ?? "本机服务已停止（退出码 \(status)）。请检查网络和磁盘空间，重试后自动补齐环境。"
     }
 
     func stop() -> NSApplication.TerminateReply {
@@ -150,9 +147,7 @@ private struct LaunchView: View {
                     Text("老板看台").font(.system(size: 26, weight: .semibold))
                     Text(service.message).frame(maxWidth: 420).foregroundColor(.bossMuted)
                         .multilineTextAlignment(.center).textSelection(.enabled)
-                    if service.installNeeded {
-                        Button("安装并启动") { service.start(install: true) }.buttonStyle(.borderedProminent)
-                    } else if service.failed {
+                    if service.failed {
                         Button("重新启动") { service.start() }.buttonStyle(.borderedProminent)
                     } else { ProgressView().controlSize(.small) }
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)

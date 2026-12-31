@@ -30,6 +30,7 @@ def offline(monkeypatch):
     monkeypatch.setattr(codex_client, "status", unexpected)
     monkeypatch.setattr(codex_client, "run", unexpected)
     monkeypatch.setattr(deepseek.aiohttp, "ClientSession", unexpected)
+    monkeypatch.setattr(deepseek, "_pi", AsyncMock(return_value=None))
 
 
 def transcript(count):

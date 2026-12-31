@@ -5,6 +5,7 @@ import asyncio
 import json
 import os
 import re
+import shlex
 import shutil
 import signal
 import subprocess
@@ -89,7 +90,10 @@ def _preflight() -> tuple[dict, str | None, list[str]]:
 
 
 def status() -> dict:
-    return _preflight()[0]
+    state = _preflight()[0]
+    if state["codex"] and not state["codex_login"]:
+        state["login_command"] = shlex.quote(executable() or "codex") + " login"
+    return state
 
 
 class Health:

@@ -8,7 +8,7 @@ from datetime import datetime
 from pathlib import Path
 from uuid import uuid4
 
-from . import ai, analytics, commerce, review_skill, vision
+from . import ai, analytics, coaching, commerce, motion, processing, review_skill, signals, vision
 from .db import Database
 from .recorder import StreamRecorder
 from .transcriber import LocalTranscriber
@@ -119,11 +119,18 @@ async def recording_spans(folder: Path) -> list[dict]:
 
 async def process(db: Database, session_id: int) -> None:
     session = db.session(session_id)
+    with processing.track(session):
+        await _process(db, session)
+
+
+async def _process(db: Database, session: dict) -> None:
+    session_id = session["id"]
     folder = Path(session["directory"])
     anchor = db.get_anchor(session["anchor_id"])
     video = await archive_video(folder, session)
     db.update_session(session_id, video_path=video)
     duration = await duration_of(video)
+    processing.update("archive", "正在整理互动记录和经营数据")
     if (folder / "现场互动.jsonl").exists() and not (folder / "导入互动.json").exists():
         spans = await recording_spans(folder)
         started = datetime.fromisoformat(session["started_at"]).timestamp()
@@ -136,6 +143,7 @@ async def process(db: Database, session_id: int) -> None:
     db.update_session(session_id, summary=analytics.summarize(metrics, duration))
     warnings = []
     if anchor.auto_transcribe and not (folder / "导入文字稿.json").exists():
+        processing.update("transcribe", "正在准备本机语音转写")
         try:
             outputs = await LocalTranscriber().transcribe(video, folder)
             db.update_session(session_id, transcript_path=outputs["txt"])
@@ -144,15 +152,24 @@ async def process(db: Database, session_id: int) -> None:
     segments = [s for s in await asyncio.to_thread(load_segments, folder) if 0 <= s["start"] <= duration]
     if segments:
         from .voice import enrich
+        processing.update("transcribe", f"正在分析 {len(segments)} 段字幕的语速和停顿")
         segments = await asyncio.to_thread(enrich, segments, folder)
-        analytics.save_json(folder / "时间轴.json", segments)
+    await asyncio.to_thread(analytics.save_json, folder / "时间轴.json", segments)
     events = analytics.highlights(metrics, segments)
+    processing.update("frames", "正在定位关键画面和互动时段")
     try:
         frames = await vision.extract_frames(video, folder, settings["frame_interval"], events)
     except Exception as exc:
         warnings.append(f"抽帧未完成（{type(exc).__name__}），请检查 FFmpeg 和可用空间")
         frames = []
 
+    processing.update("motion", "正在准备本机动作检测")
+    movement = await motion.analyze(video, folder, frames, duration)
+    await asyncio.to_thread(analytics.save_json, folder / "动作时间轴.json", movement)
+    processing.update("align", "正在对齐字幕、动作和经营数据")
+    table = await asyncio.to_thread(signals.timeline, segments, metrics, duration, movement, [])
+    selected = await asyncio.to_thread(signals.annotate, segments, table)
+    processing.update("align", "正在汇总逐句对照和训练建议")
     # 长录像转写期间可能修改了共享权限或复盘模式，交付材料前重新读取。
     settings = db.settings()
     axes = dimensions(settings["dimensions"])
@@ -161,25 +178,37 @@ async def process(db: Database, session_id: int) -> None:
     report["skill"] = review_skill.scorecard(report["radar"])
     product_rows = await asyncio.to_thread(analytics.business_rows, folder)
     report["commerce"] = await asyncio.to_thread(commerce.statements, metrics, segments, duration, product_rows)
+    report["coaching"] = await asyncio.to_thread(coaching.snapshot, table, movement, report)
     report["warnings"] = warnings
     report["created_at"] = datetime.now().astimezone().isoformat(timespec="seconds")
     await asyncio.to_thread(publish, folder, report)
     shared = frames if settings["images_enabled"] else []
     try:
         if settings["deepseek_enabled"] and (settings["codex_enabled"] or session["manual_review"]):
+            processing.update("screening", "正在准备 DeepSeek 文字预筛")
             from . import credentials, deepseek
             key = await asyncio.to_thread(credentials.read, db.path.parent)
-            plan = await deepseek.prepare(folder, segments, metrics, shared, axes, key)
+            plan = await deepseek.prepare(folder, selected, metrics, shared, axes, key)
+            report["cache"] = plan.pop("cache", {})
+            report["text_notes"] = plan.pop("text_notes", [])
+            notes = {n["time"]: n for n in report["text_notes"]}
+            for row in table["rows"]:
+                if row["time"] in notes:
+                    row["rewrite"] = notes[row["time"]]["rewrite"]
+            report["coaching"]["training"] = coaching.training(table["rows"], report)
             if plan.get("screening_error"):
                 warnings.append(f"DeepSeek 预筛未完成（{plan['screening_error']}），已改用本地抽样")
+            await asyncio.to_thread(analytics.save_json, folder / "复盘报告.json", report)
         else:
-            plan = await asyncio.to_thread(ai.prepare, folder, segments, metrics, shared,
+            processing.update("screening", "正在本机筛选复盘材料")
+            plan = await asyncio.to_thread(ai.prepare, folder, selected, metrics, shared,
                                            axes, settings["full_review"])
     except ValueError as exc:
         warnings.append(str(exc))
         db.update_session(session_id, status="error", error="。".join(warnings))
         return
     # 本地统计与采样计划先落盘，Codex 离线不会阻塞其他场次转写。
+    processing.update("screening", f"正在保存 {len(plan['parts'])} 批复盘材料")
     job = uuid4().hex
     work = folder / "复盘任务" / job
     work.mkdir(parents=True)

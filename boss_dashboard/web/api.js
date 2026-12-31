@@ -71,6 +71,7 @@ export const api = {
   importVideo: (data, progress) => upload('/api/import', data, progress),
   session: id => request(session(id)),
   analysis: id => request(session(id) + '/analysis'),
+  coaching: (id, span) => request(session(id) + '/coaching?span=' + path(span)),
   retry: id => request(session(id) + '/retry', {}),
   sync: id => request(session(id) + '/sync', {}),
   metrics: (id, data, progress) => upload(session(id) + '/metrics', data, progress),

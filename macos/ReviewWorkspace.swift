@@ -13,6 +13,7 @@ struct ReviewWorkspace: View {
     let editCriteria: () -> Void
     let importVideo: () -> Void
     @State private var placeholderAxis = 0
+    @State fileprivate var nextCoachSession: Int?
 
     init(client: DashboardClient, sessions: [JSON], anchors: [JSON], selectedID: Binding<Int?>,
          jumpTime: Binding<Double?>, settings: JSON, health: JSON, refresh: @escaping () async -> Void,
@@ -62,6 +63,7 @@ private struct ReviewSessionPage: View {
     let context: ReviewWorkspace
     let session: JSON
     @StateObject private var store: ReviewStore
+    @StateObject private var coach = ReviewCoachModel()
 
     init(context: ReviewWorkspace, session: JSON) {
         self.context = context
@@ -96,8 +98,17 @@ private struct ReviewSessionPage: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             controls
+            if ["queued", "processing", "pending_review", "reviewing"].contains(phase),
+               !session["processing"].isNull {
+                ReviewProcessing(info: session["processing"], queued: phase == "queued",
+                                 compact: store.tab != "六维复盘" ||
+                                    (phase == "pending_review" && !context.settings["codex_enabled"].bool))
+            }
             notices
-            if let archive = store.archive {
+            if store.tab == "逐句复盘", store.archive != nil {
+                ReviewCoach(model: coach, client: store.client, sessionID: store.id,
+                            generation: store.generation, seek: store.showEvidence, open: openExample)
+            } else if let archive = store.archive {
                 ScrollView {
                     Group {
                         switch store.tab {
@@ -126,7 +137,13 @@ private struct ReviewSessionPage: View {
                 Spacer(minLength: 0)
             }
         }
-        .onAppear { if context.selectedID == nil { context.selectedID = store.id } }
+        .onAppear {
+            if context.selectedID == nil { context.selectedID = store.id }
+            if context.nextCoachSession == store.id {
+                store.tab = "逐句复盘"
+                context.nextCoachSession = nil
+            }
+        }
         .task(id: version) {
             await store.load()
             if !Task.isCancelled { consumeJump() }
@@ -142,12 +159,27 @@ private struct ReviewSessionPage: View {
     }
 
     private func consumeJump() {
-        guard let time = context.jumpTime, store.archive != nil else { return }
+        guard context.selectedID == store.id, let time = context.jumpTime, store.archive != nil else { return }
         store.showEvidence(time)
         context.jumpTime = nil
     }
 
+    private func openExample(_ id: Int, _ time: Double?) {
+        guard context.sessions.contains(where: { $0["id"].int == id }) else {
+            store.actionError = "当前档案中找不到场次 #\(id)，请刷新场次。"
+            return
+        }
+        if id == store.id {
+            if let time { store.showEvidence(time) } else { store.tab = "六维复盘" }
+        } else {
+            context.selectedID = id
+            context.jumpTime = time
+        }
+    }
+
     private func select(_ id: Int) {
+        guard id != store.id else { return }
+        context.nextCoachSession = store.tab == "逐句复盘" ? id : nil
         context.jumpTime = nil
         context.selectedID = id
     }
@@ -158,6 +190,33 @@ private struct ReviewSessionPage: View {
     }
 
     private var controls: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) {
+                sessionPicker
+                Spacer(minLength: 0)
+                tabs.frame(width: 422)
+                Spacer(minLength: 0)
+                fileActions
+            }
+            VStack(spacing: 9) {
+                HStack(spacing: 10) {
+                    sessionPicker
+                    Spacer(minLength: 0)
+                    fileActions
+                }
+                tabs
+            }
+        }
+    }
+
+    private var tabs: some View {
+        Picker("复盘视图", selection: $store.tab) {
+            ForEach(["六维复盘", "逐句复盘", "录像与话术", "经营分析", "复盘报告"], id: \.self) { Text($0).tag($0) }
+        }
+        .pickerStyle(.segmented).labelsHidden()
+    }
+
+    private var sessionPicker: some View {
         HStack(spacing: 10) {
             Menu {
                 ForEach(context.sessions.indices, id: \.self) { i in
@@ -176,12 +235,11 @@ private struct ReviewSessionPage: View {
             Text(statusLabel).font(.caption.bold())
                 .foregroundColor(phase == "error" ? .orange : .bossAccent)
                 .fixedSize()
-            Spacer(minLength: 0)
-            Picker("复盘视图", selection: $store.tab) {
-                ForEach(["六维复盘", "录像与话术", "经营分析", "复盘报告"], id: \.self) { Text($0).tag($0) }
-            }
-            .pickerStyle(.segmented).labelsHidden().frame(width: 334)
-            Spacer(minLength: 0)
+        }
+    }
+
+    private var fileActions: some View {
+        HStack(spacing: 10) {
             if store.working {
                 ProgressView().controlSize(.small)
             } else {

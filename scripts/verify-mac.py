@@ -20,23 +20,45 @@ def verify(base, *, native=False):
     assert state["settings"]["commerce_dimensions"][0]["name"] == "钩子力"
     assert state["update"]["supported"] is native, state["update"]
     assert not state["settings"]["deepseek_enabled"]
-    for tool in ("ffmpeg", "ffprobe", "streamget", "mlx_whisper"):
+    for tool in ("ffmpeg", "ffprobe", "streamget", "mlx_whisper", "pi_sdk", "codex"):
         assert state["health"][tool], tool
+    assert not state["health"]["codex_login"]
+    assert " login" in state["health"]["login_command"]
     print("Native service ready, six dimensions and installed media dependencies verified", flush=True)
 
 
 def check(app, data):
     script = app / "Contents/Resources/scripts/start-mac.command"
-    env = dict(os.environ, BOSS_DASHBOARD_CODEX_BIN=str(data / "disabled"))
+    env = dict(os.environ, CODEX_HOME=str(data / "test-account"))
+    env.pop("BOSS_DASHBOARD_CODEX_BIN", None)
+    print("Checking bootstrap with no Homebrew, Node, FFmpeg or host Python on PATH", flush=True)
+    subprocess.run(["/bin/zsh", "-f", "-c", """
+        setopt ERR_EXIT NO_UNSET PIPE_FAIL
+        resources=$1
+        runtime_dir="$HOME/Library/Application Support/Boss Dashboard/tools"
+        project="$runtime_dir/qa"
+        venv="$project/.venv"
+        log=/dev/stderr
+        setup_note() { print -- "$1"; }
+        fail() { print -u2 -- "$1"; exit 1; }
+        export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+        /bin/mkdir -p "$runtime_dir"
+        source "$resources/scripts/runtime-tools.zsh"
+        ensure_python
+        "$python" -c 'import platform,sys; assert platform.machine()=="arm64" and sys.version_info >= (3,11)'
+        ensure_media_tools
+        ffmpeg -v error -f lavfi -i color=size=32x32 -frames:v 1 -y "$runtime_dir/qa.mp4"
+        ffprobe -v error -show_entries stream=codec_name "$runtime_dir/qa.mp4"
+        node --version
+        npm --version
+        setup_note() { print -u2 -- "Unexpected reinstall: $1"; exit 1; }
+        ensure_media_tools
+    """, "verify", str(script.parent.parent)], env=env, check=True, timeout=480)
     command = ["/bin/zsh", str(script), "--service", str(data)]
-    # 先确认首次启动不会未经确认安装，再以安装按钮使用的参数启动。
-    print("Checking first launch and runtime installation", flush=True)
-    startup = subprocess.run([*command, "start"], stdin=subprocess.DEVNULL, env=env, check=False, timeout=30)
-    if startup.returncode != 78:
-        raise RuntimeError(f"Expected first-run setup, got {startup.returncode}")
-    with subprocess.Popen([*command, "install"], env=env, stdin=subprocess.PIPE,
+    print("Checking automatic first launch and runtime installation", flush=True)
+    with subprocess.Popen([*command, "start"], env=env, stdin=subprocess.PIPE,
                           stdout=subprocess.PIPE, text=True) as backend:
-        deadline = threading.Timer(240, backend.kill)
+        deadline = threading.Timer(600, backend.kill)
         deadline.start()
         try:
             for line in backend.stdout:
@@ -56,7 +78,9 @@ def check(app, data):
                 raise RuntimeError("Service did not exit after stdin closed") from None
 
     print("Checking isolated update environment", flush=True)
-    subprocess.run([*command, "prepare"], env=env, check=True, timeout=90)
+    ready = subprocess.run([*command, "prepare"], env=env, check=True, timeout=90,
+                           stdout=subprocess.PIPE, text=True)
+    assert "正在安装" not in ready.stdout, ready.stdout
     # 使用正式安装器同样的升级启动参数，确认服务就绪后才能写回成功。
     marker = data / (".update-ready-" + "a"*32)
     log = data / "native.log"

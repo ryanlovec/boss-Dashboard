@@ -9,6 +9,8 @@ from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import Any, Iterator
 
+from . import processing
+
 
 SAMPLE_RATE = 16_000
 
@@ -66,10 +68,12 @@ class LocalTranscriber:
         txt_path = output_dir / "原始文字稿.txt"
         srt_path = output_dir / "字幕.srt"
         if json_path.exists():
+            processing.update("transcribe", "正在读取已有文字稿")
             result = _read_result(json_path)
         else:
             wav_path = output_dir / "audio.wav"
             if not wav_path.exists():
+                processing.update("transcribe", "正在从录像提取音频")
                 with _new_file(wav_path) as staged:
                     await self._extract_audio(media_path, staged)
                     _audio_frames(staged)
@@ -93,7 +97,10 @@ class LocalTranscriber:
         source = [self.model, step, total, wav_path.stat().st_mtime_ns]
         segments = []
         texts = []
-        for index, start in enumerate(range(0, total, step)):
+        chunks = range(0, total, step)
+        for index, start in enumerate(chunks):
+            processing.update("transcribe", f"正在处理第 {index+1} 段音频，共 {len(chunks)} 段",
+                              index, len(chunks))
             count = min(step, total - start)
             checkpoint = folder / f"{index:06d}.json"
             if checkpoint.exists():
@@ -115,6 +122,7 @@ class LocalTranscriber:
                 if "seek" in item:  # Whisper 的 mel 帧间隔为 10 毫秒
                     item["seek"] += round(offset * 100)
                 segments.append(item)
+        processing.update("transcribe", "正在合并分段文字稿", len(chunks), len(chunks))
         return {"language": "zh", "segments": segments, "text": "".join(texts)}
 
     def _recognize(self, path: Path, start: int, count: int) -> dict[str, Any]:

@@ -16,6 +16,7 @@ function healthRows(h) {
     ['video','FFmpeg','录像与封装',h.ffmpeg],
     ['live','StreamGet','直播源检测',h.streamget],
     ['file','MLX Whisper','本地转写',h.mlx_whisper],
+    ['terminal','Pi SDK','可选文字预筛',h.pi_sdk,h.pi_sdk ? '已安装' : '可用直连'],
     ['pulse','Dycast','互动数据',h.dycast,h.dycast ? '监听中' : '未监听'],
     ['terminal','Codex CLI','复盘与问答',codexReady(h),!h.codex ? '未检测到' : h.codex_login ? '已登录' : '待登录']
   ].map(([glyph, name, label, ok, text]) => `<div class="health-row">${icon(glyph, 19)}<div><b>${name}</b><small>${label}</small></div>
@@ -27,8 +28,8 @@ export function environment(h) {
     <div class="surface health">${healthRows(h)}</div>
     <div class="codex-setup">
       <p>${esc(h.codex_message || (codexReady(h) ? '已登录 ChatGPT' : codexAccess(h)))}</p>
-      ${codexReady(h) ? '' : `<small>在这台 Mac 的终端中执行以下命令，按提示用 ChatGPT 账号登录。</small>
-        <pre><code>${h.codex ? '' : 'brew install --cask codex\n'}codex login</code></pre>
+      ${codexReady(h) ? '' : `<small>${h.codex ? '在这台 Mac 的终端中执行以下命令，按提示用 ChatGPT 账号登录。' : ''}</small>
+        <pre><code>${esc(h.codex ? h.login_command || 'codex login' : '联网重新启动 Mac 版可自动安装 Codex。')}</code></pre>
         <small>未登录时仍可录制、转写和查看本地报告。</small>`}
     </div>`
 }
@@ -141,7 +142,7 @@ export function settings(s) {
     <label class="setting"><span>允许向 Codex 发送关键帧<small>供镜头表现分析使用。关闭后，抽取的画面只保留在本机。</small></span>${toggle('images_enabled','允许向 Codex 发送关键帧',c.images_enabled)}</label>
     <label class="setting"><span>分段复盘<small>按时段分别分析再汇总，适合长场次。会花费更多时间和 Codex 额度。</small></span>${toggle('full_review','分段复盘',c.full_review)}</label>
     <h2>DeepSeek 省额度模式</h2>
-    <p class="subtle">可选，DeepSeek Flash 单独计费。自动复盘或手动重新分析时，仅向 DeepSeek 发送转写文字和片段编号。Codex 根据原话、数据和已授权的关键帧完成最终分析。开启后优先使用精简模式，每场交给 Codex 一批。</p>
+    <p class="subtle">DeepSeek Flash 单独计费，仅接收转写文字和编号，负责筛选、分类与改写。优先使用 Pi SDK，已完成的相同批次从本机复用。服务端缓存按实际命中计费。开启后每场交给 Codex 一批。</p>
     <label class="setting"><span>启用文字预筛<small>关闭后继续使用上方 Codex 复盘设置。</small></span>${toggle('deepseek_enabled','启用 DeepSeek 预筛',c.deepseek_enabled)}</label>
     <label class="setting"><span>API Key<small>保存在 Mac 钥匙串</small></span><input type="password" autocomplete="new-password" name="deepseek_key" maxlength="512" placeholder="${c.deepseek_key_set ? '已保存，留空不更改' : '粘贴 DeepSeek 密钥'}"></label>
     ${c.deepseek_key_set?'<label class="inline-check"><input type="checkbox" name="deepseek_delete"> 保存时删除密钥并关闭预筛</label>':''}

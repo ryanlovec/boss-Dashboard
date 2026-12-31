@@ -7,7 +7,7 @@ from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 
-from . import ai, analytics, codex_client, commerce, review, review_skill
+from . import ai, analytics, coaching, codex_client, commerce, review, review_skill
 from .db import Database
 
 
@@ -56,10 +56,15 @@ def _batch(root: Path, db: Database, row: dict) -> tuple[Path, dict, dict]:
             path = frames / name
             if path.is_file() and not path.is_symlink() and path.stat().st_size <= 512_000:
                 images.append({"time": frame["time"], "path": str(path)})
+    suggestions = {n["time"]: n for n in plan.get("local", {}).get("text_notes", [])}
     for sample in part["samples"]:
         # 在排队期间关闭画面共享后，不能继续把缺失画面当作本次依据。
         nearby = [f"{f['time']}秒" for f in images if abs(sample["time"] - f["time"]) <= 10]
         sample["evidence"].pop("动作", None)
+        if not nearby:
+            sample.get("observations", {}).pop("motion", None)
+        if sample["time"] in suggestions:
+            sample["draft"] = suggestions[sample["time"]]["rewrite"]
         if nearby:
             sample["evidence"]["动作"] = "画面 " + "、".join(nearby)
     material = dict(session_id=row["id"], job_id=job, batch=number, total_batches=len(plan["parts"]),
@@ -155,13 +160,25 @@ class ReviewTools:
             final = ai.combine(plan, reports)
             local = plan["local"]
             final.update(created_at=datetime.now().astimezone().isoformat(timespec="seconds"),
-                         statistics={k: v for k, v in local.items() if k not in ("skill", "commerce")},
+                         statistics={k: v for k, v in local.items()
+                                     if k not in ("skill", "commerce", "coaching", "cache", "text_notes")},
                          commerce=local.get("commerce", {}), warnings=local.get("warnings", []))
+            for name in ("coaching", "cache", "text_notes"):
+                if name in local:
+                    final[name] = local[name]
             final["findings"] = [f for f in final["findings"] if 0 <= f["time"] <= plan["duration"]]
             for axis in final["radar"]:
                 if axis["time"] is not None and not 0 <= axis["time"] <= plan["duration"]:
                     axis.update(time=None, score=None, reason="证据位置超出本场录像范围")
             final["skill"] = review_skill.scorecard(final["radar"])
+            if "coaching" in final:
+                rewrites = {n["time"]: n["rewrite"] for n in local.get("text_notes", [])}
+                selected = [{"time": n["time"], "quote": n["quote"], "rewrite": rewrites.get(n["time"], ""),
+                             "metrics": [], "actions": []} for part in plan["parts"]
+                            for n in part["samples"] if n.get("quote")]
+                if selected or final["findings"]:
+                    final["coaching"]["training"] = coaching.training(
+                        selected, final, local["coaching"].get("training", []))
             review.publish(_folder(self.root, row), final)
             db.connection.execute("""UPDATE live_sessions SET status='completed',error=NULL,
                 attempts=0,retry_at=0,manual_review=0 WHERE id=?""", (session_id,))

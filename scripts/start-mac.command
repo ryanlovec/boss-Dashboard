@@ -25,19 +25,74 @@ venv="$project/.venv"
 runner="$venv/bin/boss-dashboard"
 marker="$venv/.boss-installed"
 
-missing=()
-for tool in ffmpeg ffprobe node; do
-    command -v "$tool" >/dev/null || missing+=("$tool")
-done
-needs_install=0
-if [[ ! -x "$runner" || ! -x "$venv/bin/python" || ! -f "$marker" ||
-      "$resources/pyproject.toml" -nt "$marker" ]]; then
-    needs_install=1
+
+runtime_dir="$HOME/Library/Application Support/Boss Dashboard/tools"
+log=/dev/stderr
+setup_note() { print -r -- "BOSS_SETUP $1"; }
+fail() { print -r -- "BOSS_ERROR $1"; exit 1; }
+source "$resources/scripts/runtime-tools.zsh"
+setup_note '正在检查本机环境…'
+/bin/mkdir -p "$runtime_dir" "$project" || fail '无法创建看台运行目录，请检查用户目录权限。'
+cd "$project"
+
+# 每版应用独立保存 Python 包，跨版本复用解释器、媒体工具和下载缓存。
+if [[ ! -x "$venv/bin/python" ]] || ! "$venv/bin/python" -I -c \
+        'import platform, sys; sys.exit(platform.machine() != "arm64" or not (3, 10) <= sys.version_info[:2] <= (3, 13))' 2>/dev/null; then
+    ensure_python
+    setup_note '正在创建看台专用的 Python 环境…'
+    "$python" -m venv "$venv" >&2 || fail '创建 Python 环境失败，请检查可用空间，重试安装。'
+    /bin/rm -f "$marker"
+fi
+if [[ ! -x "$runner" || ! -f "$marker" || "$resources/pyproject.toml" -nt "$marker" ||
+        "$resources/boss_dashboard/pi_processor.mjs" -nt "$marker" ]] ||
+   ! "$venv/bin/python" -I -c 'from importlib.util import find_spec
+import sys
+sys.exit(not all(find_spec(name) for name in ("boss_dashboard", "streamget", "mlx_whisper", "playwright", "keyring", "sigstore", "aiohttp", "PIL", "mcp", "openpyxl", "docx", "filelock", "jsonschema")))' 2>/dev/null; then
+    if [[ "$project" != "$resources" ]]; then
+        /usr/bin/ditto "$resources/boss_dashboard" "$project/boss_dashboard"
+        /usr/bin/ditto "$resources/.agents/skills/boss-live-review" "$project/.agents/skills/boss-live-review"
+        /bin/cp "$resources/pyproject.toml" "$resources/LICENSE" "$project/"
+    fi
+    setup_note '正在安装录制、转写和复盘组件，首次下载需要一些时间…'
+    "$venv/bin/python" -m pip install --disable-pip-version-check --no-input -e '.[stream,transcription]' >&2 ||
+        fail '依赖安装未完成，请检查网络、Python 版本和剩余空间，再重试。'
+    /usr/bin/touch "$marker"
+fi
+ensure_media_tools
+
+# 浏览器会话始终使用绑定时的引擎，已有 Chrome 时不为新账号重复下载浏览器。
+need_browser=0
+if [[ ! -x "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" ]]; then
+    need_browser=1
+else
+    for engine in "$data_dir"/.browser-profiles/*/.engine(.N); do
+        if [[ "$(<"$engine")" == chromium ]]; then need_browser=1; break; fi
+    done
+fi
+if (( need_browser )) && ! "$venv/bin/python" -I -c 'from pathlib import Path
+from playwright.sync_api import sync_playwright
+with sync_playwright() as engine:
+    raise SystemExit(not Path(engine.chromium.executable_path).is_file())'; then
+    setup_note '正在安装抖音和千川报表使用的浏览器…'
+    "$venv/bin/python" -m playwright install --no-shell chromium >&2 ||
+        print -u2 '浏览器下载未完成，报表同步暂不可用。联网后重新启动看台可重试。'
 fi
 
-if (( ${#missing} )); then
-    print -r -- "BOSS_ERROR 未找到 ${missing[*]}。请先运行 brew install ffmpeg node，再点重新启动。"
-    exit 1
+install_npm() {
+    local dest="$1" package="$2"
+    /bin/mkdir -p "$dest" &&
+        npm install --prefix "$dest" --no-save --package-lock=false --no-audit --no-fund \
+            --include=optional --ignore-scripts --fetch-retries=1 --fetch-timeout=45000 "$package" >&2
+}
+
+pi_dir="$venv/pi-processor"
+if [[ ! -f "$pi_dir/node_modules/@earendil-works/pi-ai/package.json" ]]; then
+    setup_note '正在准备 Pi SDK 文字预筛组件…'
+    install_npm "$pi_dir" '@earendil-works/pi-ai@1.12.0' ||
+        print -u2 'Pi SDK 安装失败。启用文字预筛时可直连 DeepSeek。'
+fi
+if [[ -f "$pi_dir/node_modules/@earendil-works/pi-ai/package.json" ]]; then
+    /bin/cp -f "$project/boss_dashboard/pi_processor.mjs" "$pi_dir/"
 fi
 
 # 访达不加载终端的 PATH。仅为复盘定位 CLI，不运行登录命令或改动其他工具的搜索路径。
@@ -54,44 +109,19 @@ if [[ -z "$codex_bin" ]]; then
     done
 fi
 if [[ -z "$codex_bin" ]]; then
-    print -u2 "未找到 Codex CLI，仍可录制、转写和生成本地统计。"
-    print -u2 "如需自动复盘，请运行 brew install --cask codex，再运行 codex login 用 ChatGPT 登录并重启看台。"
-elif [[ "$codex_bin" != /* || ! -f "$codex_bin" || ! -x "$codex_bin" ]]; then
-    print -u2 "请将 BOSS_DASHBOARD_CODEX_BIN 设为 Codex CLI 的可执行文件绝对路径，或取消设置后重启。录制与本地统计可继续。"
+    cli_dir="$runtime_dir/codex-0.180.0"
+    cli="$cli_dir/node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/bin/codex"
+    if [[ ! -x "$cli" ]]; then
+        setup_note '正在安装看台专用的 Codex CLI…'
+        install_npm "$cli_dir" '@openai/codex@0.180.0' ||
+            print -u2 'Codex 下载失败。联网后重新启动看台可重试，本地统计仍可用。'
+    fi
+    if [[ -x "$cli" ]]; then
+        export BOSS_DASHBOARD_CODEX_BIN="$cli"
+    fi
 fi
 
-if (( needs_install )); then
-    [[ "${3:-}" == install || "${3:-}" == prepare ]] || exit 78
-    if [[ "$project" != "$resources" ]]; then
-        /bin/mkdir -p "$project"
-        /usr/bin/ditto "$resources/boss_dashboard" "$project/boss_dashboard"
-        /usr/bin/ditto "$resources/.agents/skills/boss-live-review" "$project/.agents/skills/boss-live-review"
-        /bin/cp "$resources/pyproject.toml" "$resources/LICENSE" "$project/"
-    fi
-    cd "$project"
-    if [[ ! -x "$venv/bin/python" ]]; then
-        python_bin=""
-        for candidate in python3.12 python3.11 python3.13 python3; do
-            if command -v "$candidate" >/dev/null &&
-               "$candidate" -c 'import platform, sys; sys.exit(platform.machine() != "arm64" or sys.version_info < (3, 10))' 2>/dev/null; then
-                python_bin="$candidate"
-                break
-            fi
-        done
-        if [[ -z "$python_bin" ]]; then
-            print -r -- "BOSS_ERROR 请先安装原生 Python 3.10 或更高版本，例如 brew install python@3.12。"
-            exit 1
-        fi
-        "$python_bin" -m venv "$venv"
-    fi
-    if ! "$venv/bin/python" -m pip install --no-input -e '.[stream,transcription]' >&2; then
-        print -r -- "BOSS_ERROR 依赖安装未完成，请检查网络、Python 版本和剩余空间，再重试。"
-        exit 1
-    fi
-    /usr/bin/touch "$marker"
-fi
-
-cd "$project"
+setup_note '环境已就绪，正在启动本机服务…'
 if [[ "${3:-}" == prepare ]]; then
     "$venv/bin/python" -I -c 'import boss_dashboard.runtime, sigstore, playwright.async_api'
     exit 0

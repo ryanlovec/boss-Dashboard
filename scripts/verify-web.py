@@ -126,6 +126,69 @@ def exercise_commerce(page):
     print("商品漏斗、投流配对、分钟进出与原话定位通过")
 
 
+def exercise_coaching(page, url):
+    # 直接使用前面上传的字幕和分时数据。这段录像只有 12 秒，没有完整的前后窗。
+    coach = page.locator("#coach")
+    search = coach.get_by_role("searchbox", name="搜索原话或动作")
+    lines = coach.locator("[data-quote]")
+    contrast = coach.locator(".coach-contrast")
+    expect(lines.locator("span")).to_have_text(["开场", "商品展示"])
+    search.fill("没有这句")
+    expect(lines).to_have_count(0)
+    expect(contrast).to_contain_text("没有匹配的原话")
+    search.fill("商品")
+    expect(lines).to_have_count(1)
+    expect(lines).to_have_attribute("aria-pressed", "true")
+    expect(contrast.locator("blockquote")).to_have_text("商品展示")
+    expect(contrast).to_contain_text("不归因到单句")
+    contrast.get_by_role("button", name="回看 00:00:05").click()
+    expect(page.locator("video")).to_have_js_property("currentTime", 5)
+    search.clear()
+    lines.first.click()
+    expect(contrast.locator("blockquote")).to_have_text("开场")
+    for span in ("30", "120", "60"):
+        with page.expect_response(url + "/api/sessions/1/coaching?span=" + span) as response:
+            coach.get_by_label("逐句对照时间").select_option(span)
+        assert response.value.ok and response.value.json()["span"] == int(span)
+        expect(lines).to_have_count(2)
+        expect(contrast).to_contain_text("缺少完整前后对照")
+    for label, text in (("话术四榜", "暂无可比较的正向变化"), ("成长与榜样", "尚无有效评分"),
+                        ("下场训练", "下场验证"), ("预筛用量", "本场未启用 DeepSeek 预筛"),
+                        ("原话对照", "2 句")):
+        tab = coach.get_by_role("button", name=label, exact=True)
+        tab.click()
+        expect(tab).to_have_attribute("aria-pressed", "true")
+        expect(coach.locator(".coach-content")).to_contain_text(text)
+        if label == "话术四榜":
+            expect(coach.locator(".ranking-grid h3")).to_contain_text(["引流", "留人", "互动", "成交"])
+        if label == "下场训练":
+            expect(coach.locator(".coach-drill blockquote").first).to_contain_text("试讲")
+    print("逐句搜索、原片回看、三个对照窗口和五个复盘标签通过")
+
+
+def exercise_progress(page):
+    # 页面接收模拟的在途状态，验证实际 SVG 绘制、动画变化及减少动态效果设置。
+    panel = page.locator("#review-processing .analysis-live")
+    expect(panel).to_be_visible()
+    expect(panel).to_have_attribute("data-active", "true")
+    expect(panel.get_by_role("status")).to_contain_text("已完成 1 / 3")
+    expect(panel.locator("li.now")).to_have_text("Codex 复盘")
+    expect(panel.locator("li.past")).to_have_count(6)
+    expect(panel.locator("svg .wave line")).to_have_count(11)
+    rotor = panel.locator("svg .rotor")
+    expect(rotor).to_have_css("animation-name", "scan-spin")
+    expect(panel.locator(".scan-stroke")).to_have_css("animation-name", "scan-trace")
+    expect(panel.locator(".wave line").first).to_have_css("animation-name", "scan-wave")
+    initial = rotor.evaluate("el => getComputedStyle(el).transform")
+    page.wait_for_function("t => getComputedStyle(document.querySelector('.analysis-live .rotor')).transform !== t",
+                           arg=initial)
+    page.emulate_media(reduced_motion="reduce")
+    expect(rotor).to_have_css("animation-name", "none")
+    assert panel.evaluate("el => el.getAnimations({subtree:true}).length") == 0
+    page.emulate_media(reduced_motion="no-preference")
+    print("模拟复盘状态的实际进度、SVG 旋转、描边、波形与减少动态效果通过")
+
+
 def exercise_report_fixture(page, url, details):
     # 模拟不完整和完整的模型响应，只替换浏览器读到的场次详情，未调用模型。
     report = details["report"]
@@ -137,8 +200,14 @@ def exercise_report_fixture(page, url, details):
         d["score"] = 80
     report["skill"].update(score=None, rated=5)
     archive = url + "/api/sessions/1"
+    page.emulate_media(reduced_motion="no-preference")
+    waiting = page.locator("#review-processing .analysis-live")
+    expect(waiting).to_have_attribute("data-active", "false")
+    expect(waiting.locator(".rotor")).to_have_css("animation-name", "none")
+    details["session"]["processing"].update(active=True, detail="Codex 正在复盘第 2 批，共 3 批", done=1, total=3)
     page.route(archive, lambda route: route.fulfill(json=details))
     page.reload()
+    exercise_progress(page)
     find = page.locator
     expect(find("#radar .plot-heading")).to_contain_text("5 / 6 项已评")
     expect(find(".skill-score")).to_have_count(0)
@@ -148,9 +217,11 @@ def exercise_report_fixture(page, url, details):
     expect(find("video")).to_have_js_property("currentTime", 5)
     report["radar"][-1]["score"] = 80
     report["skill"].update(score=80, rated=6)
+    details["session"]["processing"] = None
     page.reload()
     expect(find(".skill-score")).to_have_text("总分 80 / 100")
     expect(find("#radar .score-shape")).to_have_count(1)
+    expect(waiting).to_have_count(0)
     page.unroute(archive)
     print("模拟报告的待评、六维总分、高光、改进和证据跳转通过")
 
@@ -169,11 +240,13 @@ def exercise_weekly(page):
 
 def exercise(page, url, root):
     faults = []
-    page.on("pageerror", lambda error: faults.append(str(error)))
+    http_errors = []
+    page.on("pageerror", lambda error: faults.append((page.url, str(error))))
+    page.on("response", lambda r: http_errors.append((r.request.method, r.url, r.status)) if r.status >= 400 else None)
 
     def console(message):
         if message.type in ("warning", "error"):
-            faults.append(message.text)
+            faults.append((message.location.get("url"), message.text))
 
     page.on("console", console)
     page.set_default_timeout(12000)
@@ -209,8 +282,12 @@ def exercise(page, url, root):
     expect(find(".upload-meter")).to_have_count(0)
     assert not page.request.get(url + "/api/state").json()["sessions"]
     print("损坏录像", find("#error").inner_text(), faults)
-    if len(faults) == 1 and "400 (Bad Request)" in faults[0] and faults[0].startswith("Failed to load resource"):
-        faults.clear()
+    # 只允许这一次故意上传损坏录像的错误。其他请求及页面异常全部保留。
+    for item in faults:
+        endpoint, message = item
+        if endpoint == bad.value.url and message.startswith("Failed to load resource") and "400 (Bad Request)" in message:
+            faults.remove(item)
+            break
 
     # 限制上行带宽方便采样。保留真实请求、响应及 XHR 进度事件。
     video = root / "本地验收.mp4"
@@ -287,6 +364,7 @@ def exercise(page, url, root):
         expect(find(".phrases button")).to_have_count(2)
     expect(find(".summary-strip")).to_contain_text("¥147")
     exercise_commerce(page)
+    exercise_coaching(page, url)
     find("#metric").select_option("orders")
     expect(find("#plot circle")).to_have_count(3)
     find("#phrase").fill("商品")
@@ -318,6 +396,7 @@ def exercise(page, url, root):
     print("通过 7 种导出入口及 3 秒视频选段")
     exercise_report_fixture(page, url, details)
     exercise_weekly(page)
+    assert http_errors == [("POST", bad.value.url, 400)], http_errors
     assert not faults, faults
 
 

@@ -1,6 +1,6 @@
 [project]
 name = "boss-dashboard"
-version = "0.7.1"
+version = "0.8.0"
 description = "老板看台 Boss Dashboard core service"
 requires-python = ">=3.10"
 dependencies = [
@@ -23,7 +23,7 @@ build-backend = "setuptools.build_meta"
 include = ["boss_dashboard*"]
 
 [tool.setuptools.package-data]
-boss_dashboard = ["web/*", "web/**/*"]
+boss_dashboard = ["web/*", "web/**/*", "*.mjs"]
 
 [tool.setuptools.data-files]
 "share/boss-dashboard/boss-live-review" = [".agents/skills/boss-live-review/SKILL.md", ".agents/skills/boss-live-review/NOTICES.md"]

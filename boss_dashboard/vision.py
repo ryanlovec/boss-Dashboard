@@ -9,6 +9,8 @@ import tempfile
 from contextlib import suppress
 from pathlib import Path
 
+from . import processing
+
 
 _BLOCK_SECONDS = 300
 _SHEET_SIZE = 12
@@ -130,7 +132,10 @@ async def extract_frames(video: Path, directory: Path, interval: int, events: li
 
     frames: list[dict] = []
     pending = folder / ".sheets-pending"
-    for start in range(0, duration, _BLOCK_SECONDS):
+    blocks = range(0, duration, _BLOCK_SECONDS)
+    for index, start in enumerate(blocks):
+        processing.update("frames", f"正在筛选第 {index+1} 段录像的画面，共 {len(blocks)} 段",
+                          index, len(blocks))
         windows = _windows(events, start)
         previous = frames[-1]["file"] if frames else None
         settings = [source, start, windows, previous]
@@ -163,6 +168,7 @@ async def extract_frames(video: Path, directory: Path, interval: int, events: li
         frames.extend(kept)
     if not frames:
         raise RuntimeError("未提取到有效画面，请检查视频轨道")
+    processing.update("frames", f"正在整理 {len(frames)} 张关键帧", len(blocks), len(blocks))
     index = folder / "index.json"
     pages = math.ceil(len(frames) / _SHEET_SIZE)
     if pending.exists() or not index.exists() or any(

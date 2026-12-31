@@ -27,21 +27,28 @@ fi
 contents="$app/Contents"
 resources="$contents/Resources"
 binary="$contents/MacOS/BossDashboard"
-if (( local_mode )) && [[ -x "$binary" && -f "$resources/Ready" ]]; then
+vision="$contents/MacOS/BodyVision"
+if (( local_mode )) && [[ -x "$binary" && -x "$vision" && -f "$resources/Ready" && -f "$resources/bootstrap/uv.whl" ]]; then
     changed=0
-    for source in macos/*.swift scripts/build-mac.zsh scripts/icon.swift pyproject.toml; do
+    for source in macos/*.swift scripts/build-mac.zsh scripts/icon.swift scripts/body-vision.swift scripts/runtime-tools.zsh pyproject.toml; do
         if [[ "$source" -nt "$resources/Ready" ]]; then changed=1; break; fi
     done
     if (( ! changed )); then exit 0; fi
 fi
-/bin/mkdir -p "$contents/MacOS" "$resources"
+/bin/mkdir -p "$contents/MacOS" "$resources/bootstrap"
+# 保留发行 wheel 及其中的两份许可证。目标 Mac 首次启动无需系统 Python 或开发工具。
+if [[ ! -f "$resources/bootstrap/uv.whl" ]]; then
+    python3 -m pip download --disable-pip-version-check --only-binary=:all: --no-deps \
+        --platform macosx_11_0_arm64 --dest "$resources/bootstrap" 'uv==0.10.12'
+    /bin/mv "$resources/bootstrap/uv-0.10.12-py3-none-macosx_11_0_arm64.whl" "$resources/bootstrap/uv.whl"
+fi
 if (( ! local_mode )); then
     /bin/mkdir -p "$resources/scripts"
     /bin/cp pyproject.toml LICENSE "$resources/"
-    /bin/cp scripts/start-mac.command "$resources/scripts/"
+    /bin/cp scripts/start-mac.command scripts/runtime-tools.zsh "$resources/scripts/"
     /usr/bin/ditto .agents/skills/boss-live-review "$resources/.agents/skills/boss-live-review"
     print -r -- "$build" > "$resources/BUILD_ID"
-    for item in boss_dashboard/**/*.py(.N) boss_dashboard/web/**/*.(html|js|css|svg|woff|woff2)(.N); do
+    for item in boss_dashboard/**/*.py(.N) boss_dashboard/pi_processor.mjs boss_dashboard/web/**/*.(html|js|css|svg|woff|woff2)(.N); do
         /bin/mkdir -p "$resources/${item:h}"
         /bin/cp "$item" "$resources/$item"
     done
@@ -73,6 +80,9 @@ iconset="$PWD/dist/BossDashboard-$build.iconset"
 /usr/bin/iconutil -c icns "$iconset" -o "$resources/BossDashboard.icns"
 /usr/bin/xcrun swiftc -parse-as-library -swift-version 5 -target arm64-apple-macos13.0 \
     -module-name BossDashboard -O -whole-module-optimization macos/*.swift -o "$binary"
+/usr/bin/xcrun swiftc -swift-version 5 -target arm64-apple-macos13.0 \
+    -module-name BodyVision -O scripts/body-vision.swift -o "$vision"
+/usr/bin/codesign --force --sign - "$vision"
 /usr/bin/touch "$resources/Ready"
 /usr/bin/codesign --force --sign - "$app"
 if (( local_mode )); then exit 0; fi

@@ -122,6 +122,18 @@ def _blocks(detail: dict):
     else:
         yield "trends", detail["metrics"]
     yield from _commerce(report.get("commerce") or {})
+    coach = report.get("coaching") or {}
+    if coach.get("sentences"):
+        yield "h2", "逐句对照 · 前后各 60 秒"
+        yield "p", f"本地覆盖 {coach['sentences']} 句，{coach['paired']} 句有前后对照，{coach['with_actions']} 句有动作候选。同期变化不代表因果。"
+        for item in coach.get("highlights", []):
+            yield "h3", f"{_text(item['name'])} · {_clock(item['time'])}　{_text(item['metric'])} {item['delta']:+g}{_text(item['unit'])}"
+            yield "quote", _text(item["quote"])
+            yield "p", _text(" · ".join([*item["actions"], item["caution"]]).strip(" ·"))
+        for task in coach.get("training", []):
+            yield "h3", "下场训练 · " + _text(task["title"])
+            for k in ("reason", "exercise", "rewrite", "goal"):
+                yield "p", _text(task[k])
     axes = report.get("radar") or []
     if axes:
         yield "h2", "维度评估"

@@ -10,10 +10,11 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from uuid import uuid4
 
-from . import analytics, codex_client, commerce, credentials, criteria, review
+from . import analytics, codex_client, commerce, credentials, criteria, deepseek, review
 from .db import Database
 from .dycast import read_jsonl
 from .models import Anchor
+from .processing import progress
 from .service import MonitoringService, new_directory
 from .streamcap_adapter import validate_room_url
 
@@ -46,7 +47,7 @@ def present(row: dict) -> dict:
     if error and ("云端复盘" in error or "重复扣费" in error):
         error = "历史复盘未完成，可使用 Codex 重新分析"
     return {**{k: row[k] for k in ("id", "anchor_id", "started_at", "ended_at")}, "error": error,
-            "status": row["status"], "report_updated": updated,
+            "status": row["status"], "report_updated": updated, "processing": progress(row),
             "manual_review": bool(row["manual_review"]),
             "review_batch": row["review_batch"], "review_total": row["review_total"],
             "has_video": bool(row["video_path"] and Path(row["video_path"]).is_file()),
@@ -120,6 +121,7 @@ class Dashboard:
         self.db, self.service = db, service
         self.health = codex_client.Health()
         self.deps = {k: bool(shutil.which(k)) for k in ("ffmpeg", "ffprobe")}
+        self.deps["pi_sdk"] = deepseek.processor_installed()
         for dep in ("streamget", "mlx_whisper"):
             self.deps[dep] = importlib.util.find_spec(dep) is not None
 
@@ -262,6 +264,11 @@ class Dashboard:
         detail["previous"] = await asyncio.to_thread(
             previous_radar, self.db.earlier_reviews(row), axes) if axes else None
         return detail
+
+    async def coaching(self, sid: int, span: int):
+        from .coaching import detail
+        return await asyncio.to_thread(detail, self.db.session(sid), self.db.recent_sessions(-1),
+                                       self.db.list_anchors(), span)
 
     async def team(self, days):
         return await asyncio.to_thread(team_report, self.db.list_anchors(), self.db.recent_sessions(-1),

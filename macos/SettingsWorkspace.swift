@@ -149,7 +149,7 @@ struct SettingsWorkspace: View {
     private var deepSeek: some View {
         VStack(alignment: .leading, spacing: 11) {
             Label("DeepSeek Flash", systemImage: "line.3.horizontal.decrease.circle").font(.headline)
-            option("文字预筛", "DeepSeek 单独计费。下次生成材料起，仅将转写文字与片段编号发给 DeepSeek 筛选，减少交给 Codex 的文字量。最终复盘由 Codex 完成。", $draft.prefilter)
+            option("文字预筛", "优先使用 Pi SDK。DeepSeek 仅处理主播原话，用于筛选、分类和改写。重复批次优先读取本地缓存，服务端按实际缓存命中情况计费。需自备密钥，费用另计。最终复盘由 Codex 完成。", $draft.prefilter)
             if !draft.automatic {
                 note("自动复盘已关闭。系统不会自动预筛，手动重新分析时可使用预筛。")
             }
@@ -224,6 +224,7 @@ private struct LocalEnvironment: View {
             status("FFmpeg", "录像与封装", health["ffmpeg"].bool)
             status("StreamGet", "直播源检测", health["streamget"].bool)
             status("MLX Whisper", "本地转写", health["mlx_whisper"].bool)
+            status("Pi SDK", "可选文字预筛", health["pi_sdk"].bool, health["pi_sdk"].bool ? "已安装" : "可用直连")
             status("Dycast", "互动数据", health["dycast"].bool, health["dycast"].bool ? "监听中" : "未监听")
             if !health["dycast_error"].string.isEmpty {
                 Text(health["dycast_error"].string).foregroundColor(.red)
@@ -234,8 +235,8 @@ private struct LocalEnvironment: View {
                 Text(health["codex_message"].string).foregroundColor(.bossMuted)
             }
             if !ready {
-                Text("在这台 Mac 的终端运行以下命令，按提示用 ChatGPT 账号登录。")
-                Text(installed ? "codex login" : "brew install --cask codex\ncodex login")
+                if installed { Text("在这台 Mac 的终端运行以下命令，按提示用 ChatGPT 账号登录。") }
+                Text(installed ? health["login_command"].string : "联网重新启动看台可自动安装 Codex。")
                     .font(.system(size: 12, design: .monospaced))
                 Text("未登录时仍可录制、转写和查看本地报告。").foregroundColor(.bossMuted)
             }

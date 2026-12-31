@@ -211,6 +211,8 @@ class Routes:
             if frame.is_symlink() or not frame.is_file():
                 raise web.HTTPNotFound()
             return web.FileResponse(frame)
+        if action == "coaching":
+            return web.json_response(await self.board.coaching(sid, int(request.query.get("span", "60"))))
         detail = await self.board.detail(sid)
         if action == "analysis":
             duration = detail["session"]["summary"].get("duration", 0)
@@ -284,7 +286,7 @@ def application(board: Dashboard) -> web.Application:
         web.post(aid + "/portals/{source:douyin|qianchuan}", r.portal),
         web.post(aid + "/{action:delete|stop}", r.edit), web.get(aid + "/preview", r.preview),
         web.post("/api/import", r.upload), web.post(sid + "/{kind:metrics|transcript}", r.upload),
-        web.get(sid, r.archive), web.get(sid + "/{action:video|clip|analysis}", r.archive),
+        web.get(sid, r.archive), web.get(sid + "/{action:video|clip|analysis|coaching}", r.archive),
         web.post(sid + "/{action:retry|notes|sync}", r.archive),
         web.get(sid + r"/frames/{file:(?:frame|sheet)-[0-9]+\.jpg}", r.archive),
         web.get(sid + "/export/{format:json|md|html|pdf|docx|txt|srt}", r.archive),

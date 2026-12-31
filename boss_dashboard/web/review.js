@@ -4,6 +4,7 @@ import {heading, reviewNotice} from './views.js'
 import {radar} from './radar.js'
 import {commerceReport} from './commerce.js'
 import {syncPanel} from './portals.js'
+import {coaching,processing} from './coaching.js'
 
 function selectSession(s,id) {
   return `<select id="pick" aria-label="切换复盘场次">${options(s.sessions.map(r=>[r.id,lookup(s,r.anchor_id)+'　'+date(r.started_at)+'　#'+r.id]),id)}</select>`
@@ -146,8 +147,10 @@ export async function review(ctx,id,initial) {
   const summary=Object.keys(metrics).filter(k=>Number.isFinite(r.summary?.[k]))
   view.innerHTML=heading('复盘工作台',selectSession(s,id)+tool('reload','刷新场次','refresh')+action('export','导出','download'))+`
     <div id="review-status" aria-live="polite"></div>
+    <div id="review-processing"></div>
     <div id="radar"></div>
     ${summary.length?`<div class="summary-strip">${summary.map(k=>`<div><small>${metrics[k]}</small><b>${stat(k,r.summary[k])}</b></div>`).join('')}</div>`:''}
+    <section class="surface pad coach" id="coach"></section>
     <div class="review-grid" id="evidence">
       <section class="surface pad playback">
         <div class="section"><h2>录像回放</h2><div class="actions"><output id="time"></output>
@@ -170,6 +173,8 @@ export async function review(ctx,id,initial) {
       <div id="commerce"></div>
       <div id="report"></div>`
   const player=$('video',view)
+  const coach=coaching($('#coach'),id,ctx,seek)
+  processing($('#review-processing'),r.processing)
   const plot=$('#plot')
   $('#pick').onchange=e=>navigate('review/'+e.target.value)
   function compare() {
@@ -282,13 +287,17 @@ export async function review(ctx,id,initial) {
   ctx.update=async next=>{
     const row=next.sessions.find(item=>item.id===id)
     if(!row) return navigate('sessions')
+    processing($('#review-processing',view),row.processing)
     const changed=['status','error','has_report','report_updated','review_batch','manual_review'].some(k=>row[k]!==r[k])
     const accessChanged=next.health.codex_login!==ctx.state.health.codex_login || next.health.codex!==ctx.state.health.codex
     const settingsChanged=JSON.stringify(next.settings)!==JSON.stringify(ctx.state.settings)
     // 本地处理会改动整条时间轴。Codex 只写回报告，回看录像时保留播放、搜索和对比位置。
     const preparing=code=>['recording','queued','processing'].includes(code)
     if ((preparing(r.status) && !preparing(row.status)) || row.has_video!==r.has_video) return reload()
-    if (changed) data=await api.session(id)
+    if (changed) {
+      data=await api.session(id)
+      if(!signal.aborted) coach.refresh()
+    }
     ctx.state=next
     if (signal.aborted) return
     showSync(row,row.sync)
