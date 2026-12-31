@@ -194,6 +194,7 @@ def annotate(segments, table):
             info["changes"] = {m["name"]: [m["before"], m["after"]] for m in row["metrics"]
                                if m["key"] in ("entered", "left", "retention", "comments", "orders", "gmv", "spend")}
         comparison = dict(bucketed=table["bucketed"], span=table["span"],
+                          ads={m["key"]: m for m in row["during"] if m["key"] in ("spend", "ad_gmv")},
                           pairs={m["key"]: m for m in row["metrics"]})
         enriched.append({**segment, "observations": info, "priority": row["id"] in priority,
                          "comparison": comparison})

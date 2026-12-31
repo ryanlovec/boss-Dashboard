@@ -71,6 +71,10 @@ def _evidence(series: dict, start: float, end: float, comparison: dict | None = 
                 continue
             # 分时数据缺少完整对照时，不能回退到覆盖本句的桶作为「之前」。
             if key in comparison["bucketed"]:
+                # 首尾可以核对是否在投流，单个分时值不能用于评价主播或计算增量。
+                if current := comparison["ads"].get(key):
+                    groups.setdefault("投流", []).append(
+                        f"{LABELS[key]} 同期 {current['value']:g}{current['unit']}（缺完整对照）")
                 continue
         before = bisect_right(points, (start, math.inf)) - 1
         after = bisect_left(points, (max(end, start + 1),))

@@ -77,7 +77,10 @@ def test_both_sources_aligned_and_unchanged_repeat_does_not_resubmit(example, mo
         assert report["minutes"][2]["online"] == 34
         material = service.reviews.materials(sid)
         assert material["commerce"]["funnel"]["entered"] == 32
-        assert "投流" in material["samples"][0]["evidence"]
+        evidence = material["samples"][0]["evidence"]
+        assert "同期 5元（缺完整对照）" in evidence["投流"]
+        assert "转化" not in evidence and "流量" not in evidence
+        assert "前后各60秒" in material["samples"][1]["evidence"]["投流"]
         portals.schedule(sid, manual=True)
         with pytest.raises(ValueError, match="正在同步"):
             service.reviews.materials(sid)
