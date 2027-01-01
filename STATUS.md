@@ -1,4 +1,15 @@
-# 0.8.2 交付状态
+# 0.9.0 交付状态
+
+[下载 Apple Silicon 安装包](https://github.com/ryanlovec/boss-Dashboard/releases/latest/download/BossDashboard-AppleSilicon.dmg) · [构建 17.1](https://github.com/ryanlovec/boss-Dashboard/releases/tag/desktop-17.1) · [Mac 构建与回归测试](https://github.com/ryanlovec/boss-Dashboard/actions/runs/53107548545) · [训练操作与验收口径](TRAINING.md)
+
+- 话术训练已接入 Mac 和网页。在标杆录屏勾选原话，标注目的、目标和观察结果。新人录屏可逐节点比较话术、动作和表达，人工纠正的说法可跨场复用。Codex 可通过 MCP 或 CLI 先取摘要，再按需读一个节点。
+- Apple Silicon 构建机通过 222 项测试，含 Apple Vision。安装包完成依赖安装、AppKit 启动和退出。SwiftUI 加载标注与对标视图，AVPlayer 在两份 H.264 录像中分别回放第 1 至 2 秒和第 3 至 4 秒并自动停止。Swift 客户端在安装环境中读写两场测试数据，验证多选、保存、编辑、错序、纠正、撤回和删除。公开 DMG 与构建产物逐字节一致，更新端发现新版、下载、验签和解包均通过。
+- Windows 通过 221 项，1 项 Apple Vision 测试仅在 Mac 运行。以 0.8.2 建表脚本创建临时旧库，升级后关闭再打开，仍可读取主播、设置、场次、备注、原始字幕和新模型。
+- Chromium 实际上传两场 12 秒 FFmpeg 合成短片并补 SRT，验证回到训练页、自动定位、标注、双场回放、纠正、重开和撤回。另用 5,400 句合成稿验证跨页连选、搜索和自定义目的。浏览器取消旧视频请求时，Windows Python 3.12 偶发连接重置日志，流程未中断。
+- 上传 240 秒合成录像和字幕，标注后再补经营表。人工观察保留，同一分钟的 8 单只计一次，留存率从 50% 到 65% 显示增加 15 个百分点。界面同时提示投流变化。
+- 未用团队真实直播、商家账号或付费服务测试，没有在个人 Mac 手动点验，也未执行真实 MLX 语音识别。动作与表达差异使用合成样本校验。标注学习不改动大模型权重。同义改写、重复讲品、多人画面和混音需要人工核对，经营数据只表示同期变化。
+
+## 0.8.2 交付状态
 
 [下载 Apple Silicon 安装包](https://github.com/ryanlovec/boss-Dashboard/releases/latest/download/BossDashboard-AppleSilicon.dmg) · [构建 15.1](https://github.com/ryanlovec/boss-Dashboard/releases/tag/desktop-15.1) · [Mac 构建与回归测试](https://github.com/ryanlovec/boss-Dashboard/actions/runs/53009943378)
 
