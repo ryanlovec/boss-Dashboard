@@ -144,7 +144,7 @@ private struct LaunchView: View {
             } else {
                 VStack(spacing: 18) {
                     BrandMark().frame(width: 72, height: 72)
-                    Text("老板看台").font(.system(size: 26, weight: .semibold))
+                    Text("新天众梦AI主播蒸馏平台").font(.system(size: 26, weight: .semibold))
                     Text(service.message).frame(maxWidth: 420).foregroundColor(.bossMuted)
                         .multilineTextAlignment(.center).textSelection(.enabled)
                     if service.failed {
@@ -186,7 +186,7 @@ final class BossApplication: NSObject, NSApplicationDelegate, NSWindowDelegate {
         controller.sizingOptions = []
         let win = NSWindow(contentViewController: controller)
         win.styleMask = [.titled, .closable, .miniaturizable, .resizable]
-        win.title = "老板看台"
+        win.title = "新天众梦AI主播蒸馏平台"
         win.backgroundColor = NSColor(Color.bossCanvas)
         win.isReleasedWhenClosed = false
         win.delegate = self
@@ -232,12 +232,12 @@ final class BossApplication: NSObject, NSApplicationDelegate, NSWindowDelegate {
             item.submenu = m
             return m
         }
-        let app = menu("老板看台")
-        app.addItem(withTitle: "关于老板看台", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        let app = menu("新天众梦AI主播蒸馏平台")
+        app.addItem(withTitle: "关于新天众梦AI主播蒸馏平台", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
         app.addItem(withTitle: "设置…", action: #selector(preferences), keyEquivalent: ",")
         app.addItem(.separator())
-        app.addItem(withTitle: "隐藏老板看台", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
-        app.addItem(withTitle: "退出老板看台", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        app.addItem(withTitle: "隐藏新天众梦AI主播蒸馏平台", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        app.addItem(withTitle: "退出新天众梦AI主播蒸馏平台", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         let file = menu("文件")
         file.addItem(withTitle: "添加主播…", action: #selector(addHost), keyEquivalent: "n")
         file.addItem(withTitle: "导入录像…", action: #selector(importRecording), keyEquivalent: "o")

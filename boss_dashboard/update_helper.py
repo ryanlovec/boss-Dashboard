@@ -16,7 +16,7 @@ import time
 from contextlib import suppress
 from pathlib import Path
 
-_APP = "老板看台.app"
+_APP = "新天众梦AI主播蒸馏平台.app"
 _BINARY = Path("Contents/MacOS/BossDashboard")
 _BUILD = re.compile(r"[1-9][0-9]{0,9}\.[1-9][0-9]{0,9}")
 _NUMBER = r"(?:0|[1-9][0-9]{0,9})"
@@ -174,7 +174,7 @@ def _install(target: Path, candidate: Path, data: Path, build: str) -> tuple[boo
     try:
         process = _launch(target, data, marker)
         if _ready(process, marker, build):
-            return True, f"老板看台已更新至构建 {build}。", False
+            return True, f"新天众梦AI主播蒸馏平台已更新至构建 {build}。", False
     except OSError:
         pass
     finally:
@@ -237,7 +237,7 @@ def swap_and_launch(*, old_pid: int, service_pid: int, target: Path, candidate: 
                 if os.path.samestat(target.lstat(), old):
                     _launch(target, data)
             except OSError:
-                _record(data, False, "更新失败，原版已保留。请手动打开老板看台。", build)
+                _record(data, False, "更新失败，原版已保留。请手动打开新天众梦AI主播蒸馏平台。", build)
     return ok
 
 

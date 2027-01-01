@@ -62,7 +62,7 @@ function render() {
   const [page, id, second, mode] = location.hash.slice(1).split('/')
   route = [...menu.map(m=>m[0]),'settings'].includes(page) ? page : 'home'
   sessionID = Number(id) || state.sessions[0]?.id
-  document.title = title(route)+' · 老板看台'
+  document.title = title(route)+' · 新天众梦AI主播蒸馏平台'
   chrome()
   context = {state, view, signal, toast, reload, pop, navigate, failure, importVideo}
   switch (route) {

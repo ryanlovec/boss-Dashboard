@@ -150,7 +150,7 @@ def test_recording_top_priority_even_if_it_starts_during_prepare(desktop):
     asyncio.run(run())
 
 
-@pytest.mark.parametrize("part", ["../bad", "老板看台.app/Contents/../../bad", "Other.app/Contents/file"])
+@pytest.mark.parametrize("part", ["../bad", "新天众梦AI主播蒸馏平台.app/Contents/../../bad", "Other.app/Contents/file"])
 def test_zip_rejects_non_application_paths(tmp_path, part):
     z = tmp_path / "app.zip"
     package(z, NEW, part)

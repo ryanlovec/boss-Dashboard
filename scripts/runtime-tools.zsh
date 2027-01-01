@@ -22,7 +22,7 @@ ensure_python() {
     setup_note '正在准备看台专用的 Python 3.12…'
     wheel="$resources/bootstrap/uv.whl"
     if [[ ! -f "$resources/BUILD_ID" ]]; then
-        wheel="$resources/dist/老板看台.app/Contents/Resources/bootstrap/uv.whl"
+        wheel="$resources/dist/新天众梦AI主播蒸馏平台.app/Contents/Resources/bootstrap/uv.whl"
     fi
     launcher="$runtime_dir/uv-0.10.12"
     if [[ ! -x "$launcher" ]]; then

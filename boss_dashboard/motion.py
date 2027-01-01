@@ -17,7 +17,7 @@ _ROOT = Path(__file__).resolve().parents[1]
 
 def _command() -> list[str]:
     bundle = os.getenv("BOSS_DESKTOP_BUNDLE")
-    app = Path(bundle) if bundle else _ROOT / "dist/老板看台.app"
+    app = Path(bundle) if bundle else _ROOT / "dist/新天众梦AI主播蒸馏平台.app"
     helper = app / "Contents/MacOS/BodyVision"
     source = _ROOT / "scripts/body-vision.swift"
     if bundle or (helper.is_file() and helper.stat().st_mtime_ns >= source.stat().st_mtime_ns):

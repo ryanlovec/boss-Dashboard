@@ -52,7 +52,7 @@ def _simulate_exchange(target, candidate):
 @pytest.fixture
 def update(tmp_path, monkeypatch):
     root = tmp_path.resolve()
-    target = root / "老板看台.app"
+    target = root / "新天众梦AI主播蒸馏平台.app"
     stage = Path(tempfile.mkdtemp(prefix=".boss-update-", dir=root))
     candidate = stage / target.name
     data = root / "自选 数据目录"
@@ -100,7 +100,7 @@ def test_success_swaps_only_after_both_exit_and_keeps_backup(update, monkeypatch
     assert sorted(probed) == [args["old_pid"], args["service_pid"], args["service_pid"]]
     assert _properties(target) == "12.1" and _properties(backup) == "9.9"
     assert list(data.glob(".update-ready-*")) == [data / ".update-ready-stale"]
-    assert _result(args) == {"ok": True, "message": "老板看台已更新至构建 12.1。", "build": "12.1"}
+    assert _result(args) == {"ok": True, "message": "新天众梦AI主播蒸馏平台已更新至构建 12.1。", "build": "12.1"}
     popen.assert_called_once()
     child.terminate.assert_not_called()
 

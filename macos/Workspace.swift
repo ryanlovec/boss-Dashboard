@@ -1,20 +1,20 @@
 import SwiftUI
 
 extension Color {
-    static let bossAccent = Color(red: 0.33, green: 0.90, blue: 0.80)
-    static let bossControl = Color(red: 0.02, green: 0.45, blue: 0.42)
-    static let bossInk = Color(red: 0.93, green: 0.96, blue: 1)
-    static let bossMuted = Color(red: 0.63, green: 0.71, blue: 0.78)
-    static let bossCanvas = Color(red: 0.032, green: 0.059, blue: 0.098)
-    static let bossRail = Color(red: 0.045, green: 0.08, blue: 0.127)
-    static let bossPanel = Color(red: 0.063, green: 0.114, blue: 0.165)
+    static let bossAccent = Color(red: 1.00, green: 0.30, blue: 0.48)
+    static let bossControl = Color(red: 0.08, green: 0.55, blue: 0.62)
+    static let bossInk = Color(red: 0.95, green: 0.96, blue: 0.98)
+    static let bossMuted = Color(red: 0.61, green: 0.66, blue: 0.73)
+    static let bossCanvas = Color(red: 0.045, green: 0.06, blue: 0.085)
+    static let bossRail = Color(red: 0.065, green: 0.085, blue: 0.12)
+    static let bossPanel = Color(red: 0.095, green: 0.12, blue: 0.16)
     static let bossSurface = bossPanel
-    static let bossSurfaceRaised = Color(red: 0.09, green: 0.16, blue: 0.22)
-    static let bossLine = Color(red: 0.14, green: 0.21, blue: 0.27)
+    static let bossSurfaceRaised = Color(red: 0.13, green: 0.16, blue: 0.21)
+    static let bossLine = Color(red: 0.18, green: 0.23, blue: 0.30)
     static let bossDivider = bossLine
-    static let bossGood = Color(red: 0.42, green: 0.91, blue: 0.66)
-    static let bossWarning = Color(red: 1, green: 0.77, blue: 0.39)
-    static let bossLive = Color(red: 1, green: 0.44, blue: 0.46)
+    static let bossGood = Color(red: 0.25, green: 0.78, blue: 0.55)
+    static let bossWarning = Color(red: 0.92, green: 0.65, blue: 0.20)
+    static let bossLive = Color(red: 1.00, green: 0.30, blue: 0.45)
 }
 
 extension View {
@@ -204,7 +204,7 @@ struct DashboardShell: View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 10) {
                 BrandMark().frame(width: 33, height: 33)
-                Text("老板看台").font(.system(size: 19, weight: .bold))
+                Text("新天众梦AI主播蒸馏平台").font(.system(size: 19, weight: .bold))
             }.padding(.leading, 9).padding(.vertical, 18)
             navGroup([.home, .anchors, .sessions])
             Divider().padding(.horizontal, 10).padding(.vertical, 11)
