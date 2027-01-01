@@ -75,7 +75,7 @@ async def command(args, timeout, message):
 async def codex_plan(current, release):
     # 模型仅收到验证过的数字版本，不传发布说明、下载地址、本机路径或业务资料。
     result = await asyncio.wait_for(codex_client.run(
-        instructions="用户已开启老板看台自动升级。工作流签名和应用身份已由本地验证。"
+        instructions="用户已开启新天众梦AI主播蒸馏平台自动升级。工作流签名和应用身份已由本地验证。"
                      "当目标版本更高，或版本相同但目标构建号更高时，选择 install 并返回目标构建号。"
                      "数字分段比较。其余情况选择 defer。由本机在空闲时执行安装，不生成命令。",
         material={"current": vars(current), "target": vars(release)},
@@ -104,7 +104,7 @@ class DesktopUpdates:
         app = Path(path).resolve()
         if (app.name != APP_NAME or "AppTranslocation" in app.parts or app.parts[:2] == ("/", "Volumes")
                 or not os.access(app.parent, os.W_OK)):
-            self.state("unsupported", "请退出并将「老板看台.app」移到可写的「应用程序」目录，再启动。")
+            self.state("unsupported", f"请退出并将应用移到可写的「应用程序」目录，保留文件名「{APP_NAME}」再启动。")
             return
         try:
             self.current = version(app)

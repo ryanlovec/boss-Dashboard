@@ -1,4 +1,6 @@
-# 在 Apple Silicon Mac 上启动老板看台
+# 在 Apple Silicon Mac 上启动新天众梦AI主播蒸馏平台
+
+原「老板看台」从 0.9.1 起显示新名称。已安装正式版的用户保持「Codex 自动升级」开启即可，无需重新安装或迁移数据。为兼容旧版更新器，请保留磁盘文件名 `老板看台.app`。升级后窗口标题显示全称，侧栏显示「新天众梦 AI」。
 
 默认打开 SwiftUI + AppKit 原生深色窗口，使用 AVKit 播放录像。要求 Apple Silicon 和 macOS 13 以上（含 13）。从源码运行前需安装 Apple 命令行工具。若没有，请先运行 `xcode-select --install` 并等待安装完成。
 

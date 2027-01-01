@@ -123,7 +123,7 @@ struct PhoneWorkspace: View {
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didMiniaturizeNotification)) { _ in hidden = true }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didDeminiaturizeNotification)) { _ in hidden = false }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didChangeOcclusionStateNotification)) { event in
-            if let window = event.object as? NSWindow, window.title == "老板看台" {
+            if let window = event.object as? NSWindow, window.title == DashboardBrand.name {
                 hidden = !window.occlusionState.contains(.visible)
             }
         }

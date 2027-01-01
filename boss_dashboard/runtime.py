@@ -21,7 +21,7 @@ async def host(root: Path, port: int | None, *, managed: bool = False):
     try:
         lock.acquire(timeout=0)
     except Timeout:
-        raise RuntimeError("该数据目录已有老板看台在运行，请先关闭之前的窗口或监控服务") from None
+        raise RuntimeError("该数据目录已有新天众梦AI主播蒸馏平台在运行，请先关闭之前的窗口或监控服务") from None
     db = Database(root / "boss-dashboard.sqlite3")
     runner = None
     worker = None
@@ -33,7 +33,7 @@ async def host(root: Path, port: int | None, *, managed: bool = False):
             site = web.TCPSite(runner, "127.0.0.1", port)
             await site.start()
             url = f"http://127.0.0.1:{runner.addresses[0][1]}"
-            logging.info("老板看台 %s", url)
+            logging.info("新天众梦AI主播蒸馏平台 %s", url)
             if managed:
                 # 原生应用持有写端。正常退出或窗口进程异常终止都会关闭管道，让录制安全收尾。
                 loop = asyncio.get_running_loop()

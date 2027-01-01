@@ -129,7 +129,6 @@ tbody .selected .identity{color:var(--accent-ink)}
   :root{--gutter:24px;--sidebar:171px}
   #rail{padding-inline:10px}
   .brand{padding-left:8px}
-  .brand strong{font-size:17px}
   .health{padding:4px 14px}
   .health-row{gap:9px}
   .compact .session-row{gap:8px;padding-inline:13px}

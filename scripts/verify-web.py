@@ -14,6 +14,7 @@ from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
+BRAND = "新天众梦AI主播蒸馏平台"
 PYTHON = ROOT / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 # 独立服务使用随机端口。关闭输入管道后让 host 清理工作线程及数据库。
 SERVER = """
@@ -245,7 +246,7 @@ def exercise_weekly(page):
     find('#nav [href="#team"]').click()
     for days in ("7", "30"):
         find("#period").select_option(days)
-        expect(page).to_have_title("团队对比 · 老板看台")
+        expect(page).to_have_title(f"团队对比 · {BRAND}")
         rows = find("#weekly tbody tr")
         expect(rows.first.locator("td")).to_have_text(["最近 7 天", "4", "¥40", "¥10", "1 / 1", "3", "¥147"])
         expect(rows.last.locator("td")).to_have_text(["前 7 天", "—", "—", "—", "0 / 0", "—", "—"])
@@ -351,6 +352,28 @@ def exercise_training(page, url, root):
     print("话术训练通过两场录像导入、多选标注、编辑、错序与遗漏、双场回放、纠正、重开、撤回及删除")
 
 
+def check_brand(page):
+    brand = page.locator("#rail .brand")
+    expect(brand).to_have_accessible_name(BRAND + "首页")
+    expect(brand).to_have_attribute("title", BRAND)
+    expect(brand.locator("strong")).to_have_text("新天众梦 AI")
+    colors = brand.evaluate("""el => {
+        const style = getComputedStyle(el, '::selection')
+        return [style.color, style.backgroundColor]
+    }""")
+
+    def luminance(color):
+        rgb = [int(n) / 255 for n in re.findall(r"\d+", color)]
+        assert len(rgb) == 3, color
+        channels = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in rgb]
+        return sum(c * w for c, w in zip(channels, (0.2126, 0.7152, 0.0722)))
+
+    low, high = sorted(map(luminance, colors))
+    contrast = (high + 0.05) / (low + 0.05)
+    assert contrast >= 4.5, (colors, contrast)
+    print(f"品牌全称、侧栏简称及选中文字对比度 {contrast:.2f} 通过")
+
+
 def exercise(page, url, root):
     faults = []
     http_errors = []
@@ -365,7 +388,8 @@ def exercise(page, url, root):
     page.set_default_timeout(12000)
     page.goto(url)
     find = page.locator
-    expect(page).to_have_title("直播总览 · 老板看台")
+    expect(page).to_have_title(f"直播总览 · {BRAND}")
+    check_brand(page)
     expect(find("#view")).to_contain_text("接入第一个直播间")
     expect(find("html")).to_have_css("color-scheme", "dark")
     expect(find(".hero .signal-art")).to_have_css("animation-name", "signal-drift")
@@ -374,8 +398,17 @@ def exercise(page, url, root):
     expect(find(".hero .signal-art")).to_have_css("animation-name", "none")
     assert find(".hero").evaluate("el => el.getAnimations({subtree:true}).length") == 0
     page.emulate_media(reduced_motion="no-preference")
-    for width in [390, 768, 1024, 1440]:
+    for width in [390, 768, 981, 1024, 1141, 1280, 1440, 1920]:
         page.set_viewport_size({"width": width, "height": 800})
+        if width > 980:
+            label = find("#rail .brand strong")
+            expect(label).to_be_visible()
+            assert label.evaluate("""el => {
+                const rail = el.closest('#rail')
+                const bounds = el.getBoundingClientRect()
+                return bounds.right <= rail.getBoundingClientRect().left + rail.clientWidth &&
+                       el.scrollWidth <= el.clientWidth
+            }"""), width
         assert find("#view").evaluate("el => el.scrollWidth <= el.clientWidth")
         assert find(".hero .actions").evaluate("""el=>[...el.children].every(button=>{
             const b=button.getBoundingClientRect(), h=el.closest('.hero').getBoundingClientRect()

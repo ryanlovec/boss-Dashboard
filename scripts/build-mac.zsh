@@ -18,6 +18,7 @@ number="${GITHUB_RUN_NUMBER:-0}.${GITHUB_RUN_ATTEMPT:-0}"
 [[ "$number" == <->.<-> ]] || exit 1
 out="$PWD/dist/mac-$build"
 image="$out/安装"
+# 已发布的更新器只接受这个包名。品牌显示名只写入 Info.plist、界面和卷标。
 app="$image/老板看台.app"
 local_mode=0
 if [[ "${1:-}" == --local ]]; then
@@ -59,8 +60,8 @@ cat > "$contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
     <key>CFBundleIdentifier</key><string>local.boss-dashboard.desktop</string>
-    <key>CFBundleName</key><string>老板看台</string>
-    <key>CFBundleDisplayName</key><string>老板看台</string>
+    <key>CFBundleName</key><string>新天众梦AI主播蒸馏平台</string>
+    <key>CFBundleDisplayName</key><string>新天众梦AI主播蒸馏平台</string>
     <key>CFBundleExecutable</key><string>BossDashboard</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>$version</string>
@@ -98,6 +99,6 @@ PY
 /bin/ln -s /Applications "$image/Applications"
 # 目标 Mac 使用自己的 Codex CLI 和 ChatGPT 登录，磁盘映像仅附配置说明。
 /bin/cp MAC.md "$image/启动与复盘.md"
-/usr/bin/hdiutil create -srcfolder "$image" -volname "老板看台" -format UDZO "$out/老板看台.dmg"
+/usr/bin/hdiutil create -srcfolder "$image" -volname "新天众梦AI主播蒸馏平台" -format UDZO "$out/老板看台.dmg"
 print -r -- "应用已生成于 $app"
 print -r -- "磁盘映像已生成于 $out/老板看台.dmg"

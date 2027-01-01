@@ -8,6 +8,7 @@ import {drawWave, dimensionEditor} from './radar.js'
 import {portalSettings} from './portals.js'
 import {updateSettings} from './updates.js'
 
+const appName = document.title
 const menu = [
   ['home','直播总览'],['anchors','主播管理'],['sessions','场次档案'],['phones','手机控制'],
   ['review','复盘工作台'],['training','话术训练'],['team','团队对比'],['library','话术库']
@@ -62,7 +63,7 @@ function render() {
   const [page, id, second, mode] = location.hash.slice(1).split('/')
   route = [...menu.map(m=>m[0]),'settings'].includes(page) ? page : 'home'
   sessionID = Number(id) || state.sessions[0]?.id
-  document.title = title(route)+' · 老板看台'
+  document.title = title(route)+' · '+appName
   chrome()
   context = {state, view, signal, toast, reload, pop, navigate, failure, importVideo}
   switch (route) {
