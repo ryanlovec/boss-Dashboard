@@ -52,7 +52,7 @@ def _simulate_exchange(target, candidate):
 @pytest.fixture
 def update(tmp_path, monkeypatch):
     root = tmp_path.resolve()
-    target = root / "新天众梦AI主播蒸馏平台.app"
+    target = root / "老板看台.app"
     stage = Path(tempfile.mkdtemp(prefix=".boss-update-", dir=root))
     candidate = stage / target.name
     data = root / "自选 数据目录"
@@ -72,6 +72,8 @@ def update(tmp_path, monkeypatch):
 def test_success_swaps_only_after_both_exit_and_keeps_backup(update, monkeypatch):
     args, popen = update
     target, backup, data = args["target"], args["candidate"], args["data"]
+    _properties(target, CFBundleDisplayName="老板看台")
+    _properties(backup, CFBundleDisplayName="新天众梦AI主播蒸馏平台")
     (data / ".update-ready-stale").write_text("12.1")
     probed = []
 

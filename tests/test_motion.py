@@ -88,7 +88,7 @@ def test_resume_after_timeout_and_invalidate_when_video_changes(tmp_path, monkey
 
 
 def test_packaged_command_and_existing_frames(tmp_path, monkeypatch):
-    app = tmp_path / "新天众梦AI主播蒸馏平台.app"
+    app = tmp_path / "老板看台.app"
     monkeypatch.setenv("BOSS_DESKTOP_BUNDLE", str(app))
     (tmp_path / "frames").mkdir()
     files = {t: tmp_path / "frames" / f"frame-{t}.jpg" for t in (300, 302)}
@@ -116,7 +116,7 @@ def test_ffmpeg_uses_real_timestamps_without_filling_gaps(tmp_path):
 def test_native_helper_handles_empty_scene(tmp_path, monkeypatch):
     from PIL import Image
 
-    built = list((motion._ROOT / "dist").glob("mac-*/安装/新天众梦AI主播蒸馏平台.app"))
+    built = list((motion._ROOT / "dist").glob("mac-*/安装/老板看台.app"))
     if built:
         app = max(built, key=lambda path: path.stat().st_mtime)
         monkeypatch.setenv("BOSS_DESKTOP_BUNDLE", str(app))

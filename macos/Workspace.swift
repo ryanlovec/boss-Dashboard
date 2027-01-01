@@ -1,5 +1,10 @@
 import SwiftUI
 
+enum DashboardBrand {
+    static let name = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "新天众梦AI主播蒸馏平台"
+    static let shortName = "新天众梦 AI"
+}
+
 extension Color {
     static let bossAccent = Color(red: 1.00, green: 0.30, blue: 0.48)
     static let bossControl = Color(red: 0.08, green: 0.55, blue: 0.62)
@@ -204,7 +209,9 @@ struct DashboardShell: View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 10) {
                 BrandMark().frame(width: 33, height: 33)
-                Text("新天众梦AI主播蒸馏平台").font(.system(size: 19, weight: .bold))
+                Text(DashboardBrand.shortName).font(.system(size: 18, weight: .bold))
+                    .lineLimit(1).minimumScaleFactor(0.8)
+                    .accessibilityLabel(Text(DashboardBrand.name)).help(DashboardBrand.name)
             }.padding(.leading, 9).padding(.vertical, 18)
             navGroup([.home, .anchors, .sessions])
             Divider().padding(.horizontal, 10).padding(.vertical, 11)

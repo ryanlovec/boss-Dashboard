@@ -10,7 +10,7 @@ resources=${entry:h:h}
 if [[ "${1:-}" != --service ]]; then
     cd "$resources"
     /bin/zsh scripts/build-mac.zsh --local
-    exec "$resources/dist/新天众梦AI主播蒸馏平台.app/Contents/MacOS/BossDashboard" "$@"
+    exec "$resources/dist/老板看台.app/Contents/MacOS/BossDashboard" "$@"
 fi
 
 # 原生窗口以私有管道读取启动消息；其他日志仅发往标准错误。

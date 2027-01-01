@@ -1,5 +1,8 @@
 name: Apple Silicon desktop
 on:
+  pull_request:
+    branches: [main]
+    paths-ignore: ['**/*.md']
   push:
     branches: [main]
     paths:
@@ -68,7 +71,7 @@ jobs:
 
   release:
     needs: mac
-    if: github.repository == 'ryanlovec/boss-Dashboard' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.repository == 'ryanlovec/boss-Dashboard' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

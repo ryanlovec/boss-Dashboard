@@ -18,7 +18,7 @@ from . import __version__, codex_client, update_feed as feed
 from .models import utc_now
 
 INTERVAL = 1800
-APP_NAME = "新天众梦AI主播蒸馏平台.app"
+APP_NAME = "老板看台.app"
 
 
 def describe(release):
@@ -104,7 +104,7 @@ class DesktopUpdates:
         app = Path(path).resolve()
         if (app.name != APP_NAME or "AppTranslocation" in app.parts or app.parts[:2] == ("/", "Volumes")
                 or not os.access(app.parent, os.W_OK)):
-            self.state("unsupported", "请退出并将「新天众梦AI主播蒸馏平台.app」移到可写的「应用程序」目录，再启动。")
+            self.state("unsupported", f"请退出并将应用移到可写的「应用程序」目录，保留文件名「{APP_NAME}」再启动。")
             return
         try:
             self.current = version(app)

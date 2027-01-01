@@ -16,7 +16,7 @@ import time
 from contextlib import suppress
 from pathlib import Path
 
-_APP = "新天众梦AI主播蒸馏平台.app"
+_APP = "老板看台.app"
 _BINARY = Path("Contents/MacOS/BossDashboard")
 _BUILD = re.compile(r"[1-9][0-9]{0,9}\.[1-9][0-9]{0,9}")
 _NUMBER = r"(?:0|[1-9][0-9]{0,9})"

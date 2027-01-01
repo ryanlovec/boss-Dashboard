@@ -65,5 +65,5 @@ def desktop(root: Path):
         raise RuntimeError("原生桌面端需要 Apple Silicon Mac，其他平台请使用 boss-dashboard serve")
     script = Path(__file__).resolve().parent.parent / "scripts" / "start-mac.command"
     if not script.is_file():
-        raise RuntimeError("请在源码仓库运行 zsh scripts/start-mac.command，或直接打开新天众梦AI主播蒸馏平台.app")
+        raise RuntimeError("请在源码仓库运行 zsh scripts/start-mac.command，或直接打开老板看台.app")
     os.execl("/bin/zsh", "zsh", str(script), "--data", str(root))

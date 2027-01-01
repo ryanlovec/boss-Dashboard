@@ -38,8 +38,9 @@ def info(release):
 
 def package(archive, release, extra=None):
     with zipfile.ZipFile(archive, "w") as z:
-        z.writestr(updates.APP_NAME + "/Contents/Info.plist", info(release))
-        z.writestr(updates.APP_NAME + "/Contents/Resources/BUILD_ID", "20261201-010101-324")
+        # 固定使用 17.1 已发布的 ZIP 结构，不能随新版 APP_NAME 一起更名。
+        z.writestr("老板看台.app/Contents/Info.plist", info(release))
+        z.writestr("老板看台.app/Contents/Resources/BUILD_ID", "20261201-010101-324")
         if extra:
             z.writestr(extra, "")
 
@@ -49,7 +50,7 @@ def desktop(tmp_path, monkeypatch):
     with closing(Database(tmp_path / "boss-dashboard.sqlite3")) as db:
         service = MonitoringService(db, tmp_path)
         updater = service.updates
-        updater.target = tmp_path / updates.APP_NAME
+        updater.target = tmp_path / "老板看台.app"
         updater.current = OLD
         contents = updater.target / "Contents"
         (contents / "Resources").mkdir(parents=True)
@@ -150,7 +151,7 @@ def test_recording_top_priority_even_if_it_starts_during_prepare(desktop):
     asyncio.run(run())
 
 
-@pytest.mark.parametrize("part", ["../bad", "新天众梦AI主播蒸馏平台.app/Contents/../../bad", "Other.app/Contents/file"])
+@pytest.mark.parametrize("part", ["../bad", "老板看台.app/Contents/../../bad", "Other.app/Contents/file"])
 def test_zip_rejects_non_application_paths(tmp_path, part):
     z = tmp_path / "app.zip"
     package(z, NEW, part)
