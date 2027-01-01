@@ -4,6 +4,7 @@ const icons = {
   sessions: 'M3 7V4h7l2 2h8a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1ZM3 10h18',
   review: 'M20.5 11a8.5 8.5 0 1 1-4-7M17 3h4v4M21 3l-5 5M10 8l5 4-5 4Z',
   phones: 'M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2ZM10 18.5h4',
+  training: 'M2 7l10-4 10 4-10 4zM5 9v6c4 4 10 4 14 0V9M22 7v9',
   team: 'M3 3v18h18M7 16v-5M13 16V4M19 16V8',
   library: 'M3 4h7l2 2 2-2h7v15h-7l-2 2-2-2H3ZM12 6v15M6 9h3M15 9h3',
   settings: 'M3 6h8m4 0h6M3 12h3m4 0h11M3 18h11m4 0h3M15 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0ZM10 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0ZM18 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z',

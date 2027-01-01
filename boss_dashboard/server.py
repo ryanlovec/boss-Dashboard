@@ -125,6 +125,11 @@ class Routes:
             result.content_type = "text/javascript"
         return result
 
+    async def training(self, request):
+        if request.method == "GET":
+            return respond(self.board.training.catalog())
+        return respond(await self.board.training.run(request.match_info["action"], await form_data(request)))
+
     async def general(self, request):
         action = request.match_info["action"]
         if action == "state":
@@ -286,6 +291,8 @@ def application(board: Dashboard) -> web.Application:
     app.add_routes([
         web.get("/api/{action:state|team|phones}", r.general),
         web.post("/api/{action:monitor|settings|ask|update}", r.general),
+        web.get("/api/training", r.training),
+        web.post("/api/training/{action:open|preview|save|remove|correct}", r.training),
         web.post("/api/anchors", r.edit), web.post(aid, r.edit),
         web.post(aid + "/portals/{source:douyin|qianchuan}", r.portal),
         web.post(aid + "/{action:delete|stop}", r.edit), web.get(aid + "/preview", r.preview),

@@ -2,6 +2,7 @@ import {api} from './api.js'
 import {action, tool, toggle, icon, esc, date, empty, lookup, number, options, uploadMeter, $} from './ui.js'
 import {home, anchors, sessions, sessionList, settings, search, environment, reviewNotice} from './views.js'
 import {review} from './review.js'
+import {training} from './training.js'
 import {phones, team} from './panels.js'
 import {drawWave, dimensionEditor} from './radar.js'
 import {portalSettings} from './portals.js'
@@ -9,7 +10,7 @@ import {updateSettings} from './updates.js'
 
 const menu = [
   ['home','直播总览'],['anchors','主播管理'],['sessions','场次档案'],['phones','手机控制'],
-  ['review','复盘工作台'],['team','团队对比'],['library','话术库']
+  ['review','复盘工作台'],['training','话术训练'],['team','团队对比'],['library','话术库']
 ]
 const view = $('#view')
 const sheet = $('#sheet')
@@ -58,12 +59,12 @@ function render() {
   controller?.abort()
   controller = new AbortController()
   const signal = controller.signal
-  const [page, id, second] = location.hash.slice(1).split('/')
+  const [page, id, second, mode] = location.hash.slice(1).split('/')
   route = [...menu.map(m=>m[0]),'settings'].includes(page) ? page : 'home'
   sessionID = Number(id) || state.sessions[0]?.id
   document.title = title(route)+' · 老板看台'
   chrome()
-  context = {state, view, signal, toast, reload, pop, navigate, failure}
+  context = {state, view, signal, toast, reload, pop, navigate, failure, importVideo}
   switch (route) {
     case 'anchors': view.innerHTML = anchors(state); break
     case 'sessions': view.innerHTML = sessions(state, id==='recording'); filter(); break
@@ -73,6 +74,7 @@ function render() {
       context.refreshUpdate = updateSettings(context)
       break
     case 'review': review(context,sessionID, Number(second)||0).catch(e=>pageError(e,signal)); break
+    case 'training': training(context, id, second, mode).catch(e=>pageError(e,signal)); break
     case 'phones': phones(context).catch(e=>pageError(e,signal)); break
     case 'library':
     case 'team': team(context, route==='library', Number(id)||7).catch(e=>pageError(e,signal)); break
@@ -189,10 +191,10 @@ function edit(id) {
     })
 }
 
-function importVideo() {
-  pop('导入本地录像',`<label>关联主播<select name="anchor_id">
-    ${options([...state.anchors.map(a=>[a.id,a.name]),['','新建本地主播']],state.anchors[0]?.id)}</select></label>
-    <label id="new-anchor" ${state.anchors.length?'hidden':''}>主播名称<input name="name" maxlength="64" placeholder="填写名称" ${state.anchors.length?'':'required'}></label>
+function importVideo(next) {
+  pop(next?.title || '导入本地录像',`<label>关联主播<select name="anchor_id">
+    ${options([...state.anchors.map(a=>[a.id,a.name]),['','新建本地主播']],next ? '' : state.anchors[0]?.id)}</select></label>
+    <label id="new-anchor" ${!next && state.anchors.length?'hidden':''}>主播名称<input name="name" maxlength="64" placeholder="填写名称" ${!next && state.anchors.length?'':'required'}></label>
     <label>视频文件<input name="file" type="file" required accept="video/*,.ts,.mkv,.flv,.mov,.mp4,.webm,.m4v"></label>
     ${reviewNotice(state.settings)}`,'导入录像',async (data,form,progress)=>{
       if (!data.get('anchor_id')) {
@@ -211,7 +213,7 @@ function importVideo() {
       const result=await api.importVideo(data,progress)
       try { await reload(false) }
       catch { return '录像已导入，列表刷新失败，请刷新看台' }
-      navigate(result.session_id ? 'review/'+result.session_id : 'sessions')
+      navigate(result.session_id ? (next?.path(result.session_id) || 'review/'+result.session_id) : 'sessions')
       return '录像已导入'
     })
 }

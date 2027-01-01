@@ -62,6 +62,16 @@ async def verify(root):
         row = db.session(sid)
         assert row["status"] == "pending_review" and not row["error"], row
         assert row["review_job"] and row["review_total"] > 0
+        other = root / "新人录屏"
+        other.mkdir()
+        newcomer = db.add_anchor(Anchor(None, "新人", "", auto_monitor=False, auto_record=False))
+        second = db.create_session(newcomer, other, "", {}).id
+        assert second == sid + 1
+        db.update_session(second, status="completed", summary={"duration": 6}, video_path=video)
+        (other / "时间轴.json").write_text(json.dumps([
+            {"start": 1, "end": 2, "text": "展示商品。"},
+            {"start": 3, "end": 4, "text": "开场。"},
+        ]), encoding="utf8")
         await check_client(board, sid, "pending_review")
         detail = await board.detail(sid)
         coach = await board.coaching(sid, 60)

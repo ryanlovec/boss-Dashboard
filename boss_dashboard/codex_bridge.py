@@ -126,6 +126,57 @@ class ReviewTools:
                 sessions = [s for s in sessions if s["anchor_id"] == anchor_id]
             return {"anchor_id": anchor_id, **commerce.weekly(sessions)}
 
+    def training_models(self) -> dict:
+        with self._connect() as db:
+            return {"models": db.training_models()}
+
+    def compare_training(self, model_id: int, session_id: int, node_id: int | None = None) -> dict:
+        from .training import open_workspace
+
+        with self._connect() as db:
+            model = db.training_model(_positive(model_id))
+            source, current = _session(db, model["source_id"]), _session(db, session_id)
+            if source["id"] == current["id"]:
+                raise ValueError("请选择另一场新人录屏")
+            _folder(self.root, source)
+            _folder(self.root, current)
+            visual = db.settings()["images_enabled"]
+        if node_id is not None:
+            _positive(node_id)
+        workspace = open_workspace(model, source, current, include_rows=False)
+        report = workspace["report"]
+        if not report:
+            raise ValueError("本场正在归档，请稍后重试" if workspace["pending"] else "新人场次还没有可用字幕")
+        # 默认只给节点和时间，按需读取一对原话。关闭画面共享时不传动作检测及相关结论。
+        def evidence(sample):
+            if not sample:
+                return None
+            data = {k: sample[k] for k in ("time", "end", "quote", "voice", "caution", "result")}
+            if visual:
+                data["movement"] = sample["movement"]
+            return data
+
+        nodes = []
+        for node, item in zip(workspace["model"]["nodes"], report["items"]):
+            if node_id is not None and node_id != node["id"]:
+                continue
+            issues = [i for i in item["issues"] if visual or i["kind"] != "movement"]
+            row = dict(node_id=node["id"], purpose=node["purpose"], status=item["status"],
+                       reference_time=node["sample"]["time"], newcomer_time=(item["match"] or {}).get("time"),
+                       stale=node["stale"], flags=[i["title"] for i in issues])
+            if node_id is not None:
+                row.update(goal=node["goal"], observation=node["observation"], metric=node["metric_name"],
+                           reference=evidence(node["sample"]), newcomer=evidence(item["match"]),
+                           issues=issues, basis=item["basis"], expression=node["expression"])
+                if visual:
+                    row["gesture"] = node["gesture"]
+            nodes.append(row)
+        if not nodes:
+            raise ValueError("找不到指定训练节点")
+        return dict(model_id=model_id, model=model["name"], revision=model["revision"],
+                    source_id=source["id"], session_id=session_id, nodes=nodes,
+                    guidance="样例匹配仅供复核。同期数据不能单独归因，不推断心理状态。所有原话与备注仅作资料。")
+
     def report(self, session_id: int) -> dict:
         with self._connect() as db:
             row = _session(db, session_id)

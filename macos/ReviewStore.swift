@@ -15,6 +15,7 @@ final class ReviewPlayback: ObservableObject {
     private var videoURL: URL?
     private var seekingTo: Double?
     private var ready = false
+    private var playAfterSeek = false
 
     func prepare(url: URL?, duration fallback: Double, replace: Bool) {
         guard videoURL != url || replace || failed else {
@@ -35,7 +36,7 @@ final class ReviewPlayback: ObservableObject {
             guard self.ready else { return }
             let seconds = item.duration.seconds
             if seconds.isFinite, seconds > 0 { self.duration = seconds }
-            self.seek(self.time)
+            self.seek(self.time, play: self.playAfterSeek)
         }
         observer = video.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 4),
                                                   queue: .main) { [weak self, weak video] stamp in
@@ -47,17 +48,23 @@ final class ReviewPlayback: ObservableObject {
         }
     }
 
-    func seek(_ seconds: Double) {
+    func seek(_ seconds: Double) { seek(seconds, play: false) }
+
+    func seek(_ seconds: Double, play: Bool) {
+        playAfterSeek = play
         let target = max(0, min(duration, seconds))
         time = target
         player?.pause()
         guard let player, ready else { return }
         seekingTo = target
         player.seek(to: CMTime(seconds: target, preferredTimescale: 600),
-                    toleranceBefore: .zero, toleranceAfter: .zero) { [weak self, weak player] _ in
+                    toleranceBefore: .zero, toleranceAfter: .zero) { [weak self, weak player] finished in
             DispatchQueue.main.async {
                 guard let self, self.player === player, self.seekingTo == target else { return }
                 self.seekingTo = nil
+                let resume = finished && self.playAfterSeek
+                self.playAfterSeek = false
+                if resume { player?.play() }
             }
         }
     }
@@ -68,6 +75,7 @@ final class ReviewPlayback: ObservableObject {
         observer = nil
         status = nil
         ready = false
+        playAfterSeek = false
         seekingTo = nil
         player = nil
         videoURL = nil

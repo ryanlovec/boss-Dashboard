@@ -111,7 +111,8 @@ def _timeline(rows: list[dict], duration: float, step: int) -> tuple[list[dict],
     for i, row in enumerate(rows):
         t, people = row["time"], row["people"]
         next_time = rows[i + 1]["time"] if i + 1 < len(rows) else duration
-        sample = dict(time=t, end=min(t + step, next_time, duration), people=people, labels=[])
+        sample = dict(time=t, end=min(t + step, next_time, duration), people=people,
+                      reliable=people == 1 and "center" in row, labels=[])
         if (not previous or t - previous["time"] > step + 0.2 or
                 ("center" in row and "center" in previous and abs(row["center"] - previous["center"]) > 0.25)):
             breaks.add(i)

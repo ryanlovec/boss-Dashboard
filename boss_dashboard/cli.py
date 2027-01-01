@@ -18,6 +18,11 @@ from .streamcap_adapter import DouyinStreamSource
 def _codex_parser(parser: argparse.ArgumentParser) -> None:
     sub = parser.add_subparsers(dest="action", required=True)
     sub.add_parser("status", help="查看复盘状态")
+    sub.add_parser("models", help="列出已保存的话术训练模型")
+    compare = sub.add_parser("compare", help="用标杆模型对照另一场录像")
+    compare.add_argument("model_id", type=int, help="话术模型 ID")
+    compare.add_argument("session_id", type=int, help="新人场次 ID")
+    compare.add_argument("--node-id", type=int, help="按节点读取对应原话和证据")
     weekly = sub.add_parser("weekly", help="对比最近七天和此前七天的支付与投流数据")
     weekly.add_argument("--anchor-id", type=int, help="只查询一位主播，默认整个团队")
     sessions = sub.add_parser("list", help="列出待复盘场次")
@@ -38,6 +43,10 @@ def _codex(root: Path, args: argparse.Namespace) -> dict:
     tools = ReviewTools(root)
     if args.action == "status":
         return tools.status()
+    if args.action == "models":
+        return tools.training_models()
+    if args.action == "compare":
+        return tools.compare_training(args.model_id, args.session_id, args.node_id)
     if args.action == "weekly":
         return tools.weekly(args.anchor_id)
     if args.action == "list":

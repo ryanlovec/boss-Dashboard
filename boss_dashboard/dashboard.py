@@ -17,6 +17,7 @@ from .models import Anchor
 from .processing import progress
 from .service import MonitoringService, new_directory
 from .streamcap_adapter import validate_room_url
+from .training import Training
 
 
 def clean_anchor(anchor: Anchor, fields: dict) -> Anchor:
@@ -120,6 +121,7 @@ class Dashboard:
     def __init__(self, db: Database, service: MonitoringService):
         self.db, self.service = db, service
         self.health = codex_client.Health()
+        self.training = Training(db)
         self.deps = {k: bool(shutil.which(k)) for k in ("ffmpeg", "ffprobe")}
         self.deps["pi_sdk"] = deepseek.processor_installed()
         for dep in ("streamget", "mlx_whisper"):

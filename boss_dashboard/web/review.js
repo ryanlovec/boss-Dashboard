@@ -163,7 +163,7 @@ export async function review(ctx,id,initial) {
         <div id="notes"></div>
       </section>
       <section class="surface pad script">
-        <div class="section"><h2>逐句话术</h2><small>${segments.length} 段</small></div>
+        <div class="section"><h2>逐句话术</h2>${segments.length?`<a class="btn text" href="#training/source/${id}">${icon('training')} 用本场作标杆</a>`:''}</div>
         ${segments.length ? `<input type="search" id="phrase" placeholder="搜索本场原话" aria-label="搜索本场原话">
         <div class="phrases">${segments.map((t,i)=>`<button data-line="${i}"><time>${clock(t.start)}</time>${esc(t.text)}</button>`).join('')}</div>
         <div class="section"><h3>话术前后对比</h3><select id="window" aria-label="对比时间窗口">${options([5,15,30,60,120,300].map(t=>[t,'前后各 '+t+' 秒']),span)}</select></div>
@@ -333,22 +333,7 @@ export async function review(ctx,id,initial) {
       } catch(error) {failure(error)}
       finally {btn.disabled=false}
     }
-    if(key==='metrics'||key==='transcript') {
-      const transcript=key==='transcript'
-      pop(transcript?'导入带时间戳的文字稿':'导入经营数据',`<label>${transcript?'SRT 或 JSON 文件':'CSV、XLSX 或 JSONL 文件'}
-        <input type="file" name="file" required accept="${transcript?'.srt,.json':'.csv,.xlsx,.jsonl'}"></label>
-        ${transcript?'':'<label hidden id="offset-label">第一条互动对应的录像秒数（仅 JSONL，可为负数）<input type="number" name="offset" step="any" value="0" min="-604800" max="604800"></label>'}
-        <p class="subtle">${transcript?'JSON 需含 segments 数组，每段含 start、end 和 text。':'时间以录像开始为原点，使用秒数或时分秒。表格可填写进场人数、离场人数、商品曝光、商品点击、支付订单、商品名（product）、投流消耗（spend）和投流支付额（ad_gmv）。未知值请留空。'}</p>
-        ${reviewNotice(ctx.state.settings)}`,'导入',async (data,form,progress)=>{
-          await api[key](id,data,progress)
-          try { await reload() }
-          catch { return '材料已导入，场次刷新失败，请刷新看台' }
-          return '已导入'
-        })
-      if(!transcript) $('#sheet [name=file]').onchange=e=>{
-        $('#offset-label').hidden=!e.target.files[0]?.name.toLowerCase().endsWith('.jsonl')
-      }
-    }
+    if(key==='metrics'||key==='transcript') supplement(ctx,id,key)
     if(key==='note') {
       const time=current
       pop('添加标记 · '+clock(time),'<label>复盘笔记<textarea name="text" rows="4" required maxlength="1000"></textarea></label>','保存标记',async data=>{
@@ -378,4 +363,22 @@ export async function review(ctx,id,initial) {
       update()
     }
   },{signal})
+}
+
+export function supplement(ctx,id,key) {
+  const {pop,reload}=ctx
+  const transcript=key==='transcript'
+  pop(transcript?'导入带时间戳的文字稿':'导入经营数据',`<label>${transcript?'SRT 或 JSON 文件':'CSV、XLSX 或 JSONL 文件'}
+    <input type="file" name="file" required accept="${transcript?'.srt,.json':'.csv,.xlsx,.jsonl'}"></label>
+    ${transcript?'':'<label hidden id="offset-label">第一条互动对应的录像秒数（仅 JSONL，可为负数）<input type="number" name="offset" step="any" value="0" min="-604800" max="604800"></label>'}
+    <p class="subtle">${transcript?'JSON 需含 segments 数组，每段含 start、end 和 text。':'时间以录像开始为原点，使用秒数或时分秒。表格可填写进场人数、离场人数、商品曝光、商品点击、支付订单、商品名（product）、投流消耗（spend）和投流支付额（ad_gmv）。未知值请留空。'}</p>
+    ${reviewNotice(ctx.state.settings)}`,'导入',async (data,form,progress)=>{
+      await api[key](id,data,progress)
+      try { await reload() }
+      catch { return '材料已导入，场次刷新失败，请刷新看台' }
+      return '已导入'
+    })
+  if(!transcript) $('#sheet [name=file]').onchange=e=>{
+    $('#offset-label').hidden=!e.target.files[0]?.name.toLowerCase().endsWith('.jsonl')
+  }
 }

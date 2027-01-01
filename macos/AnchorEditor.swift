@@ -173,15 +173,21 @@ struct RecordingImport: View {
     @StateObject private var transfer = UploadProgress()
     @State private var knownIDs: Set<Int>?
 
-    init(client: DashboardClient, model: Workspace) {
+    let title: String
+    let onImported: ((Int) -> Void)?
+
+    init(client: DashboardClient, model: Workspace, title: String = "导入本地录像",
+         onImported: ((Int) -> Void)? = nil) {
         self.client = client
         self.model = model
-        _anchorID = State(initialValue: model.anchors.first?["id"].int ?? 0)
+        self.title = title
+        self.onImported = onImported
+        _anchorID = State(initialValue: onImported == nil ? (model.anchors.first?["id"].int ?? 0) : 0)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("导入本地录像").font(.title3.bold())
+            Text(title).font(.title3.bold())
             VStack(alignment: .leading, spacing: 14) {
                 Picker("关联主播", selection: $anchorID) {
                     ForEach(model.anchors, id: \.rawID) { host in
@@ -259,8 +265,8 @@ struct RecordingImport: View {
             let id = result["session_id"].int
             guard id > 0 else { throw DashboardFailure("未收到场次编号，请先检查场次档案。") }
             await model.reload(client)
-            model.openReview(id)
             model.sheet = nil
+            if let onImported { onImported(id) } else { model.openReview(id) }
         } catch {
             failure = error.localizedDescription
         }

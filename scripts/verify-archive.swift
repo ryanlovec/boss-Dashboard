@@ -19,7 +19,49 @@ struct VerifyArchive {
             precondition(!archive.frames.isEmpty)
             let exported = try await client.get("/api/sessions/\(id)/export/json")
             precondition(exported["segments"].array.count == 2)
+            try await training(client, id)
         }
         print("Swift DashboardClient decoded archive", args[3])
+    }
+
+    @MainActor
+    static func training(_ client: DashboardClient, _ id: Int) async throws {
+        let store = TrainingStore(client: client)
+        await store.open(modelID: 0, session: id)
+        precondition(store.lines.count == 2, store.error)
+        store.toggle(1)
+        store.toggle(2)
+        await store.waitForPreview()
+        precondition(store.canSave && store.preview["lines"].array.count == 2, store.error)
+        store.draft.name = "离线标杆"
+        store.draft.observation = "验收标注"
+        await store.save()
+        precondition(store.mid > 0 && store.nodes.count == 1, store.error)
+        store.edit(store.nodes[0])
+        store.toggle(2)
+        await store.waitForPreview()
+        store.choosePurpose("开场引流")
+        await store.save()
+        precondition(store.nodes[0]["sample"]["quote"].string == "开场。", store.error)
+        store.toggle(2)
+        await store.waitForPreview()
+        store.choosePurpose("商品演示")
+        await store.save()
+        precondition(store.nodes.count == 2, store.error)
+        await store.open(modelID: store.mid, session: id+1, compare: true)
+        precondition(store.work["report"]["counts"]["order"].int == 2, store.error)
+        store.selectFilter("order")
+        precondition(store.matches.count == 2 && store.item["match"]["time"].int == 3)
+        store.edit(store.node, correct: true)
+        precondition(store.selection == Set([2]))
+        await store.correct("learn")
+        precondition(store.node["examples"].int == 2 && store.item["corrected"].bool, store.error)
+        await store.correct("missing")
+        precondition(store.item["status"].string == "missing", store.error)
+        await store.correct("clear")
+        precondition(store.item["status"].string == "matched", store.error)
+        await store.remove(whole: true)
+        precondition(store.catalog["models"].array.isEmpty && store.error.isEmpty, store.error)
+        print("Swift TrainingStore selected, saved, edited, compared, corrected and removed")
     }
 }

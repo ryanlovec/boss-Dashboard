@@ -31,6 +31,10 @@ CREATE TABLE IF NOT EXISTS notes (
     id INTEGER PRIMARY KEY, session_id INTEGER NOT NULL REFERENCES live_sessions(id),
     time REAL NOT NULL, text TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS training_models (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, source_id INTEGER NOT NULL REFERENCES live_sessions(id),
+    name TEXT NOT NULL, revision INTEGER NOT NULL, nodes TEXT NOT NULL, updated_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS preferences (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS portals (
     anchor_id INTEGER NOT NULL REFERENCES anchors(id) ON DELETE CASCADE, source TEXT NOT NULL,
@@ -74,6 +78,36 @@ class Database:
 
     def close(self) -> None:
         self.connection.close()
+
+    def training_models(self) -> list[dict]:
+        return [dict(row) for row in self.connection.execute(
+            "SELECT id,name,source_id,revision,updated_at FROM training_models ORDER BY updated_at DESC,id DESC")]
+
+    def training_model(self, mid: int) -> dict:
+        row = self.connection.execute("SELECT * FROM training_models WHERE id=?", (mid,)).fetchone()
+        if not row:
+            raise ValueError("该话术模型已删除，请刷新后重选")
+        return {**dict(row), "nodes": json_data.loads(row["nodes"])}
+
+    def write_training(self, model: dict) -> int:
+        """空节点列表只在用户明确删除时传入。版本检查和写入放在同一条语句里。"""
+        mid, revision = model["id"], model["revision"]
+        nodes = json_data.dumps(model["nodes"])
+        with self.connection:
+            if not mid:
+                cur = self.connection.execute(
+                    "INSERT INTO training_models (source_id,name,revision,nodes,updated_at) VALUES (?,?,1,?,?)",
+                    (model["source_id"], model["name"], nodes, utc_now()))
+                return int(cur.lastrowid)
+            if model["nodes"]:
+                cur = self.connection.execute(
+                    "UPDATE training_models SET name=?,nodes=?,updated_at=?,revision=revision+1 "
+                    "WHERE id=? AND revision=?", (model["name"], nodes, utc_now(), mid, revision))
+            else:
+                cur = self.connection.execute("DELETE FROM training_models WHERE id=? AND revision=?", (mid, revision))
+            if not cur.rowcount:
+                raise ValueError("话术模型已更新，请刷新后重试")
+        return mid if model["nodes"] else 0
 
     def settings(self) -> dict:
         return DEFAULTS | {row[0]: json_data.loads(row[1]) for row in

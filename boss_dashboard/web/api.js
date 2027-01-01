@@ -59,6 +59,8 @@ function upload(url, data, progress = () => {}) {
 }
 
 export const api = {
+  trainingCatalog: signal => request('/api/training', undefined, signal),
+  training: (action, data, signal) => request('/api/training/' + path(action), data, signal),
   state: () => request('/api/state'),
   monitor: enabled => request('/api/monitor', {enabled}),
   update: (id, data) => request(id ? anchor(id) : '/api/anchors', data),

@@ -75,7 +75,11 @@ class _Series:
                                        interval=self.step)
 
 
-def _sentences(segments):
+def intent(quote):
+    return next((tag for tag, pattern in _INTENTS if re.search(pattern, quote)), "讲解")
+
+
+def sentences(segments):
     line = -1
     for segment in sorted(segments, key=lambda s: s["start"]):
         text = segment["text"].strip()
@@ -89,7 +93,7 @@ def _sentences(segments):
                        audio=segment.get("audio") or {}, siblings=len(parts))
 
 
-def _series(metrics):
+def series(metrics):
     points = sorted(metrics, key=lambda m: m["time"])
     for key in _KEYS:
         pairs = [(r["time"], r[key]) for r in points if _number(r.get(key))]
@@ -127,8 +131,8 @@ def _rankings(rows):
 def timeline(segments, metrics, duration, motion, notes, span=60):
     if span not in (30, 60, 120):
         raise ValueError("逐句对照支持 30、60 或 120 秒")
-    rows = list(_sentences(segments))
-    signals = list(_series(metrics))
+    rows = list(sentences(segments))
+    signals = list(series(metrics))
     samples = sorted(motion.get("samples", []), key=lambda item: item["time"])
     times = [s["time"] for s in samples]
     notes_at = {n["time"]: n for n in notes}
@@ -168,7 +172,7 @@ def timeline(segments, metrics, duration, motion, notes, span=60):
         if not metrics_at:
             warnings.append("缺少完整前后对照")
         note = notes_at.get(start, {})
-        label = next((tag for tag, pattern in _INTENTS if re.search(pattern, row["quote"])), "讲解")
+        label = intent(row["quote"])
         row.update(id=index, actions=list(labels), samples=observed, shared=shared, metrics=metrics_at,
                    during=during, label=note.get("label") or label, rewrite=note.get("rewrite", ""),
                    caution=" · ".join(warnings))

@@ -6,6 +6,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import threading
 import zipfile
 from contextlib import contextmanager
 from pathlib import Path
@@ -52,6 +53,12 @@ def serve(root):
             address = re.search(r"http://127\.0\.0\.1:\d+", child.stdout.readline())
             if not address:
                 raise RuntimeError("本机服务未能启动")
+            # 长流程中播放器切换会断开旧请求，及时读取日志，避免管道写满阻塞事件循环。
+            def read_output():
+                for line in child.stdout:
+                    if "ERROR" in line:
+                        print(line.strip())
+            threading.Thread(target=read_output, daemon=True).start()
             yield address.group()
         finally:
             child.stdin.close()
@@ -245,6 +252,105 @@ def exercise_weekly(page):
     print("千川周报固定为最近 7 天对比前 7 天，缺失值留空")
 
 
+def exercise_training(page, url, root):
+    find = page.locator
+    submit = find("#sheet [type=submit]")
+    file = find("#sheet [name=file]")
+    page.emulate_media(reduced_motion="no-preference")
+    find('#nav [href="#training"]').click()
+    find("[data-lab=new]").click()
+
+    def upload(sid, lines):
+        find(".tr-source [data-lab=upload]").click()
+        find("#sheet [name=anchor_id]").select_option("1")
+        file.set_input_files(root / "本地验收.mp4")
+        submit.click()
+        expect(find("#sheet")).to_be_hidden()
+        expect(find("[data-lab=transcript]")).to_be_visible(timeout=40000)
+        expect(find("[data-picker=session]")).to_have_value(str(sid))
+        find("[data-lab=transcript]").click()
+        body = "".join(f"{i}\n00:00:0{i*2-1},000 --> 00:00:0{i*2},000\n{text}\n\n"
+                       for i, text in enumerate(lines, 1))
+        file.set_input_files({"name": "话术.srt", "mimeType": "text/plain", "buffer": body.encode()})
+        submit.click()
+        expect(find("#sheet")).to_be_hidden()
+
+    def widths():
+        previous = page.viewport_size
+        for width in (390, 768, 1024, 1440):
+            page.set_viewport_size({"width": width, "height": 800})
+            for area in ["#view", ".tr-lab", ".tr-source", ".tr-body"]:
+                assert find(area).evaluate("el=>el.scrollWidth<=el.clientWidth"), (area, width)
+        page.set_viewport_size(previous)
+
+    upload(2, ["欢迎刚进来的朋友。", "看我实测防水。", "拿纸巾擦干。", "点购物车下单。"])
+    expect(find("[data-line]")).to_have_count(4, timeout=40000)
+    find('[data-line="2"]').check()
+    find('[data-line="3"]').check()
+    save = find(".tr-editor [type=submit]")
+    expect(save).to_be_enabled()
+    expect(find("[data-picker=purpose]")).to_have_value("商品演示")
+    expect(find(".tr-script video")).to_have_js_property("currentTime", 5)
+    find(".tr-editor [name=name]").fill("新品讲解")
+    find(".tr-editor [name=goal]").fill("让大家看清防水效果")
+    find(".tr-editor [name=gesture]").fill("举起面料")
+    find(".tr-editor [name=expression]").fill("放慢语速")
+    find(".tr-editor [name=observation]").fill("观众询问颜色")
+    widths()
+    save.click()
+    expect(find("[data-edit]")).to_have_count(1)
+    find('[data-line="1"]').check()
+    expect(save).to_be_enabled()
+    save.click()
+    expect(find("[data-edit]")).to_have_count(2)
+    find('[data-line="4"]').check()
+    expect(save).to_be_enabled()
+    save.click()
+    expect(find("[data-edit]")).to_have_count(3)
+    expect(find("[data-edit] b")).to_have_text(["开场引流", "商品演示", "成交引导"])
+    find('[data-edit="1"]').click()
+    expect(find(".tr-editor [name=observation]")).to_have_value("观众询问颜色")
+    expect(find("[data-line]:checked")).to_have_count(2)
+    find(".tr-editor [name=name]").fill("防水实测")
+    save.click()
+    expect(find("[data-picker=model] option:checked")).to_contain_text("防水实测")
+    find('.tr-source [href="#review/2"]').click()
+    find('[href="#training/source/2"]').click()
+    expect(find("[data-edit]")).to_have_count(3)
+    find("[data-lab=compare]").click()
+    expect(find('[data-picker=session] option[value="2"]')).to_have_count(0)
+    upload(3, ["点小黄车直接拍。", "看我实测防水。", "拿纸巾擦干。", "还有什么想看的？"])
+    expect(find("[data-kind=missing] strong")).to_have_text("1", timeout=40000)
+    expect(find("[data-kind=order] strong")).to_have_text("2")
+    expect(find("[data-kind=movement] strong")).to_have_text("—")
+    find("[data-kind=movement]").click()
+    expect(find(".tr-none")).to_contain_text("单人画面")
+    widths()
+    find("[data-kind=order]").click()
+    expect(find("[data-focus]")).to_have_count(2)
+    expect(find(".tr-detail")).to_contain_text("观众询问颜色")
+    for sid in [2, 3]:
+        find(f'[data-replay="{sid}"]').click()
+        expect(find(".tr-replay")).to_have_js_property("duration", 12)
+        assert find(".tr-replay").evaluate("el=>el.currentTime >= 3")
+        page.keyboard.press("Escape")
+    find("[data-kind=missing]").click()
+    find("[data-lab=fix]").click()
+    find('[data-line="4"]').check()
+    find("[data-lab=learn]").click()
+    expect(find("[data-kind=covered] strong")).to_have_text("3")
+    page.reload()
+    expect(find(".tr-detail")).to_contain_text("人工确认")
+    find("[data-lab=undo]").click()
+    expect(find("[data-kind=missing] strong")).to_have_text("1")
+    find("[data-lab=teach]").click()
+    find("[data-lab=delete-model]").click()
+    submit.click()
+    expect(find("[data-edit]")).to_have_count(0)
+    assert not page.request.get(url + "/api/training").json()["models"]
+    print("话术训练通过两场录像导入、多选标注、编辑、错序与遗漏、双场回放、纠正、重开、撤回及删除")
+
+
 def exercise(page, url, root):
     faults = []
     http_errors = []
@@ -418,6 +524,7 @@ def exercise(page, url, root):
     print("通过 7 种导出入口及 3 秒视频选段")
     exercise_report_fixture(page, url, details)
     exercise_weekly(page)
+    exercise_training(page, url, root)
     assert http_errors == [("POST", bad.value.url, 400)], http_errors
     assert not faults, faults
 

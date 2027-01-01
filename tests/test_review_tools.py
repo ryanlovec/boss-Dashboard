@@ -272,7 +272,8 @@ def test_mcp_tools_round_trip(archive, monkeypatch):
         async with create_connected_server_and_client_session(create_server(tools.root)) as client:
             registered = {t.name: t for t in (await client.list_tools()).tools}
             assert set(registered) == {"review_status", "list_sessions", "review_materials",
-                                       "submit_review", "read_report", "weekly_report"}
+                                       "submit_review", "read_report", "weekly_report", "training_models",
+                                       "compare_training"}
             weekly = await client.call_tool("weekly_report", {"anchor_id": 1})
             assert weekly.structuredContent["current"]["sessions"] == 1
             assert {name for name, t in registered.items() if not t.annotations.readOnlyHint} == {"submit_review"}

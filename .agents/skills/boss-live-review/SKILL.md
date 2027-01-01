@@ -1,11 +1,13 @@
 ---
 name: boss-live-review
-description: 在老板看台复盘抖音直播电商场次，核对原话、动作、流量、成交与投流，按用户六维标准写回报告，或对照两周千川数据。用于看台档案、带时间戳转写和分时经营表。
+description: 在老板看台复盘抖音直播电商场次，核对原话、动作、流量、成交与投流，按用户六维标准写回报告，对照两周千川数据，或按标杆模型检查新人录屏。用于看台档案、带时间戳转写和分时经营表。
 ---
 
 # 老板看台复盘
 
 在已接入的 `boss_dashboard` MCP 中用 `list_sessions(pending_only=false)` 查找目标，按场次 ID 和主播核对。用户只要查看时用 `read_report`，保留已归档口径。用户问周报时用 `weekly_report`，可按 anchor_id 限定，列出两个窗口的有效场次、配对消耗和投流支付金额，区分全场成交与投流归因，说明覆盖变化和一个需查证的原因。
+
+用户要用标杆训练新人时，先用 `training_models` 核对模型和标杆场次，再用 `compare_training(model_id, session_id)` 查看新人节点摘要。只对要复核的节点追加 `node_id` 读取对应原话和时间。区分疑似漏讲、错序、人工确认和资料不足。核对否定词与优惠条件，给出下一次的替换说法、动作和验证办法。只以声音证据描述表达，不判断心理状态。对标只读，不把建议写入新样例。没有 MCP 时可用 codex models 和 codex compare，按需指定 --node-id。
 
 要求复盘并写回时，逐批调用 `review_materials`，以返回的 dimensions、instructions 和 schema 为准。仅将本批结果以原 session_id、job_id、batch 及 result 交给 `submit_review`。按 next_batch 继续，完成后读回核对。遇到旧批次、后台正在处理或资料不一致时停止提交并刷新状态。没有 MCP 时可在仓库运行 `.venv/bin/boss-dashboard --data "$HOME/老板看台" codex` 的 list、materials、submit、report、weekly 子命令，submit 接收标准输入 JSON。只给了材料时直接出具中文复盘，不能声称已回写。
 

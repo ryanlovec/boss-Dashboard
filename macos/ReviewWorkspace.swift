@@ -12,12 +12,13 @@ struct ReviewWorkspace: View {
     let refresh: () async -> Void
     let editCriteria: () -> Void
     let importVideo: () -> Void
+    let train: (Int) -> Void
     @State private var placeholderAxis = 0
     @State fileprivate var nextCoachSession: Int?
 
     init(client: DashboardClient, sessions: [JSON], anchors: [JSON], selectedID: Binding<Int?>,
          jumpTime: Binding<Double?>, settings: JSON, health: JSON, refresh: @escaping () async -> Void,
-         editCriteria: @escaping () -> Void, importVideo: @escaping () -> Void) {
+         editCriteria: @escaping () -> Void, importVideo: @escaping () -> Void, train: @escaping (Int) -> Void) {
         self.client = client
         self.sessions = sessions
         self.anchors = anchors
@@ -28,6 +29,7 @@ struct ReviewWorkspace: View {
         self.refresh = refresh
         self.editCriteria = editCriteria
         self.importVideo = importVideo
+        self.train = train
     }
 
     var body: some View {
@@ -253,6 +255,10 @@ private struct ReviewSessionPage: View {
                 } label: {
                     Image(systemName: "arrow.clockwise")
                 }.buttonStyle(.plain).help("刷新场次").accessibilityLabel("刷新场次")
+            }
+            if session["has_transcript"].bool {
+                Button { context.train(store.id) } label: { Label("用本场作标杆", systemImage: "graduationcap") }
+                    .fixedSize().disabled(store.working)
             }
             Menu("导入") {
                 Button("文字稿（SRT、JSON）…") { Task { await store.chooseSupplement(transcript: true) } }

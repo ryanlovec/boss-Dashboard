@@ -53,7 +53,7 @@ struct BrandMark: View {
 
 enum DashboardPage: String, CaseIterable {
     case home = "直播总览", anchors = "主播管理", sessions = "场次档案", phone = "手机控制"
-    case review = "复盘工作台", team = "团队对比", library = "话术库", settings = "系统设置"
+    case review = "复盘工作台", training = "话术训练", team = "团队对比", library = "话术库", settings = "系统设置"
 
     var symbol: String {
         switch self {
@@ -62,6 +62,7 @@ enum DashboardPage: String, CaseIterable {
         case .sessions: return "film.stack"
         case .phone: return "iphone"
         case .review: return "hexagon"
+        case .training: return "graduationcap"
         case .team: return "chart.bar.xaxis"
         case .library: return "text.bubble"
         case .settings: return "gearshape"
@@ -71,10 +72,12 @@ enum DashboardPage: String, CaseIterable {
 
 enum DashboardSheet: Identifiable {
     case anchor(JSON?), video, criteria
+    case trainingVideo(Bool, (Int) -> Void)
     var id: String {
         switch self {
         case .anchor(let host): return "host\(host?["id"].string ?? "")"
         case .video: return "video"
+        case .trainingVideo: return "trainingVideo"
         case .criteria: return "criteria"
         }
     }
@@ -86,6 +89,7 @@ final class Workspace: ObservableObject {
     @Published var sheet: DashboardSheet?
     @Published var selectedID: Int?
     @Published var jumpTime: Double?
+    @Published var trainingSource: Int?
     @Published var filter = ""
     @Published var message: String?
     @Published private(set) var snapshot = JSON()
@@ -178,6 +182,9 @@ struct DashboardShell: View {
                 AnchorEditor(client: client, model: model, host: host)
             case .video:
                 RecordingImport(client: client, model: model)
+            case let .trainingVideo(comparing, done):
+                RecordingImport(client: client, model: model, title: comparing ? "导入新人录屏" : "导入标杆录屏",
+                                onImported: done)
             case .criteria:
                 CriteriaEditor(client: client, settings: model.settings, refresh: reload)
             }
@@ -201,7 +208,7 @@ struct DashboardShell: View {
             }.padding(.leading, 9).padding(.vertical, 18)
             navGroup([.home, .anchors, .sessions])
             Divider().padding(.horizontal, 10).padding(.vertical, 11)
-            navGroup([.review, .team, .library])
+            navGroup([.review, .training, .team, .library])
             Spacer()
             navItem(.phone)
             navItem(.settings)
@@ -285,7 +292,12 @@ struct DashboardShell: View {
             ReviewWorkspace(client: client, sessions: model.sessions, anchors: model.anchors,
                             selectedID: $model.selectedID, jumpTime: $model.jumpTime, settings: model.settings,
                             health: model.health, refresh: reload, editCriteria: editCriteria,
-                            importVideo: { model.sheet = .video })
+                            importVideo: { model.sheet = .video }, train: { id in
+                                model.trainingSource = id
+                                model.page = .training
+                            })
+        case .training:
+            TrainingWorkspace(client: client, model: model)
         case .team, .library:
             TeamWorkspace(client: client, sessions: model.sessions, anchors: model.anchors, health: model.health,
                           library: model.page == .library, openReview: model.openReview,
