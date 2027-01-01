@@ -1,4 +1,6 @@
 import Foundation
+import AVKit
+import SwiftUI
 
 /// 使用发布应用的网络客户端和复盘数据类型测试本机回环接口。
 @main
@@ -33,6 +35,8 @@ struct VerifyArchive {
         store.toggle(2)
         await store.waitForPreview()
         precondition(store.canSave && store.preview["lines"].array.count == 2, store.error)
+        _ = NSApplication.shared
+        try layout(TrainingEditor(store: store), name: "标杆标注")
         store.draft.name = "离线标杆"
         store.draft.observation = "验收标注"
         await store.save()
@@ -42,7 +46,7 @@ struct VerifyArchive {
         await store.waitForPreview()
         store.choosePurpose("开场引流")
         await store.save()
-        precondition(store.nodes[0]["sample"]["quote"].string == "开场。", store.error)
+        precondition(store.nodes[0]["sample"]["quote"].string == "开场。" && store.resumeAt == 2, store.error)
         store.toggle(2)
         await store.waitForPreview()
         store.choosePurpose("商品演示")
@@ -52,6 +56,9 @@ struct VerifyArchive {
         precondition(store.work["report"]["counts"]["order"].int == 2, store.error)
         store.selectFilter("order")
         precondition(store.matches.count == 2 && store.item["match"]["time"].int == 3)
+        try layout(TrainingReport(store: store, replay: { _, _ in }), name: "新人对标")
+        try await checkPlayback(client, clip: TrainingClip(id: id, sample: store.node["sample"]), duration: 6)
+        try await checkPlayback(client, clip: TrainingClip(id: id+1, sample: store.item["match"]), duration: 7)
         store.edit(store.node, correct: true)
         precondition(store.selection == Set([2]))
         await store.correct("learn")
@@ -63,5 +70,41 @@ struct VerifyArchive {
         await store.remove(whole: true)
         precondition(store.catalog["models"].array.isEmpty && store.error.isEmpty, store.error)
         print("Swift TrainingStore selected, saved, edited, compared, corrected and removed")
+    }
+
+    @MainActor
+    static func layout<Content: View>(_ view: Content, name: String) throws {
+        let host = NSHostingView(rootView: view)
+        let size = host.fittingSize
+        guard size.width.isFinite, size.height.isFinite, size.width > 0, size.height > 0 else {
+            throw DashboardFailure("\(name) 无法计算布局。")
+        }
+        host.setFrameSize(size)
+        host.layoutSubtreeIfNeeded()
+        print("SwiftUI layout", name, size)
+    }
+
+    @MainActor
+    static func checkPlayback(_ client: DashboardClient, clip: TrainingClip, duration: Double) async throws {
+        let playback = ReviewPlayback()
+        defer { playback.stop() }
+        clip.play(on: playback, client: client)
+        guard let player = playback.player else { throw DashboardFailure("播放器没有创建") }
+        player.isMuted = true
+        let start = clip.sample["time"].double, end = clip.sample["end"].double
+        var advanced = false
+        for _ in 0..<120 {
+            try await Task.sleep(nanoseconds: 100_000_000)
+            if playback.failed { break }
+            let time = player.currentTime().seconds
+            if player.rate > 0, time < start - 0.15 { throw DashboardFailure("回放起点早于所选原话") }
+            if player.rate > 0, time > start + 0.04, time < end { advanced = true }
+            if advanced, player.rate == 0, abs(time-end) < 0.15, abs(playback.duration-duration) < 0.15 {
+                print("AVPlayer played training clip", clip.id, start, end, "stopped", time)
+                return
+            }
+        }
+        let message = player.currentItem?.error?.localizedDescription ?? "未按预期起停"
+        throw DashboardFailure("场次 \(clip.id) 原生回放 \(start) 到 \(end) 秒失败，当前位置 \(player.currentTime().seconds) 秒，\(message)")
     }
 }

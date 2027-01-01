@@ -36,7 +36,7 @@ async def verify(root):
     subprocess.run([
         "ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x240:rate=12",
         "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=16000",
-        "-t", "6", "-c:v", "mpeg4", "-c:a", "aac", video,
+        "-t", "6", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-c:a", "aac", video,
         "-t", "6", "-map", "1:a", "-c:a", "pcm_s16le", folder / "audio.wav",
     ], check=True, timeout=30)
     original = folder / "原始文字稿.json"
@@ -64,10 +64,16 @@ async def verify(root):
         assert row["review_job"] and row["review_total"] > 0
         other = root / "新人录屏"
         other.mkdir()
+        new_video = other / "新人直播.mp4"
+        subprocess.run([
+            "ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=15",
+            "-f", "lavfi", "-i", "sine=frequency=880:sample_rate=16000", "-t", "7",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-c:a", "aac", new_video,
+        ], check=True, timeout=30)
         newcomer = db.add_anchor(Anchor(None, "新人", "", auto_monitor=False, auto_record=False))
         second = db.create_session(newcomer, other, "", {}).id
         assert second == sid + 1
-        db.update_session(second, status="completed", summary={"duration": 6}, video_path=video)
+        db.update_session(second, status="completed", summary={"duration": 7}, video_path=new_video)
         (other / "时间轴.json").write_text(json.dumps([
             {"start": 1, "end": 2, "text": "展示商品。"},
             {"start": 3, "end": 4, "text": "开场。"},

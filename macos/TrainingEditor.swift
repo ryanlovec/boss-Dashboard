@@ -152,7 +152,7 @@ struct TrainingEditor: View {
             VStack(alignment: .leading, spacing: 5) {
                 Text("目的").foregroundColor(.bossMuted)
                 Picker("话术目的", selection: Binding(get: { store.draft.custom ? "" : store.draft.purpose },
-                                                     set: store.choosePurpose)) {
+                                                     set: { store.choosePurpose($0) })) {
                     ForEach(store.presets, id: \.trainingPurpose) { preset in
                         Text(preset.trainingPurpose).tag(preset.trainingPurpose)
                     }

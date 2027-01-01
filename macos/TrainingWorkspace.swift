@@ -4,6 +4,16 @@ import AVKit
 struct TrainingClip: Identifiable {
     let id: Int
     let sample: JSON
+
+    @MainActor
+    func play(on playback: ReviewPlayback, client: DashboardClient) {
+        let start = sample["time"].double, end = sample["end"].double
+        playback.prepare(url: client.url("/api/sessions/\(id)/video"), duration: end, replace: true)
+        if end > start {
+            playback.player?.currentItem?.forwardPlaybackEndTime = CMTime(seconds: end, preferredTimescale: 600)
+        }
+        playback.seek(start, play: true)
+    }
 }
 
 @MainActor
@@ -254,11 +264,7 @@ private struct TrainingReplay: View {
             VideoPlayer(player: playback.player).frame(width: 640, height: 360)
             Text(clip.sample["quote"].string).lineLimit(4).textSelection(.enabled)
         }.padding(18).background(Color.bossCanvas)
-            .onAppear {
-                let start = clip.sample["time"].double, end = clip.sample["end"].double
-                playback.prepare(url: client.url("/api/sessions/\(clip.id)/video"), duration: end, replace: true)
-                if end > start { playback.player?.currentItem?.forwardPlaybackEndTime = CMTime(seconds: end, preferredTimescale: 600) }
-                playback.seek(start, play: true)
-            }.onDisappear { playback.stop() }
+            .onAppear { clip.play(on: playback, client: client) }
+            .onDisappear { playback.stop() }
     }
 }
